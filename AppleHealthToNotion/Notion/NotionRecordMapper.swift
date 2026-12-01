@@ -32,12 +32,13 @@ enum NotionRecordMapper {
         ]
 
         switch record.payload {
-        case .daily(let day, let selected, let steps, let distanceKM, let activeEnergyKcal, let exerciseMinutes):
+        case .daily(let day, let values):
             properties["Date"] = date(day)
-            if selected.contains(.steps) { properties["Steps"] = number(steps) }
-            if selected.contains(.distance) { properties["Distance"] = number(distanceKM) }
-            if selected.contains(.activeEnergy) { properties["Active Energy"] = number(activeEnergyKcal) }
-            if selected.contains(.exerciseTime) { properties["Exercise Time"] = number(exerciseMinutes) }
+            // 未选择的指标不会出现在 values 中，因此不会被写入 null 覆盖历史值。
+            for item in values {
+                guard let property = item.notionPropertyName else { continue }
+                properties[property] = number(item.value)
+            }
         case .sleepSession(let day, let bedtime, let wakeTime, let asleep, let deep, let core, let rem, let awake, let inBed):
             properties.merge([
                 "Date": date(day),
@@ -60,11 +61,12 @@ enum NotionRecordMapper {
                 "Active Energy": number(activeEnergyKcal),
                 "Distance": number(distanceKM)
             ]) { current, _ in current }
-        case .weight(let uuid, let measuredAt, let valueKG):
+        case .bodyMeasurement(let uuid, let kind, let measuredAt, let value):
             properties.merge([
                 "HealthKit UUID": richText(uuid),
-                "Measurement Type": select("Weight"),
-                "Value": number(valueKG),
+                "Measurement Type": select(kind.notionLabel),
+                "Value": number(value),
+                "Unit": select(kind.unit),
                 "Recorded At": date(measuredAt)
             ]) { current, _ in current }
         }
@@ -72,21 +74,18 @@ enum NotionRecordMapper {
     }
 
     private static func isActive(_ record: HealthRecord) -> Bool {
-        guard case .daily(_, let selected, let steps, let distance, let energy, let exercise) = record.payload else { return true }
-        if selected.contains(.steps), steps != nil { return true }
-        if selected.contains(.distance), distance != nil { return true }
-        if selected.contains(.activeEnergy), energy != nil { return true }
-        if selected.contains(.exerciseTime), exercise != nil { return true }
-        return false
+        guard case .daily(_, let values) = record.payload else { return true }
+        return values.contains { $0.value != nil }
     }
 
     private static func name(for record: HealthRecord) -> String {
         switch record.payload {
-        case .daily(let day, _, _, _, _, _): day
+        case .daily(let day, _): day
         case .sleepSession(let day, _, _, let asleep, _, _, _, _, _):
             "Sleep · \(day) · \(Self.durationText(asleep))"
         case .workout(_, let type, let start, _, _, _, _): "\(type) · \(iso(start))"
-        case .weight(_, let measuredAt, let value): "Weight · \(String(format: "%.2f", value)) kg · \(iso(measuredAt))"
+        case .bodyMeasurement(_, let kind, let measuredAt, let value):
+            "\(kind.notionLabel) · \(String(format: kind.formattedValue, value)) · \(iso(measuredAt))"
         }
     }
 

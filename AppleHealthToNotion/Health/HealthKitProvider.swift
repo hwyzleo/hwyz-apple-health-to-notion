@@ -59,7 +59,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
 
     func requestAuthorization(for types: Set<HealthDataType>) async throws {
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthProviderError.unavailable }
-        let readTypes = Set(types.compactMap(healthObjectType))
+        let readTypes = Set(types.compactMap(HealthMetricCatalog.objectType(for:)))
         guard !readTypes.isEmpty else { return }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             store.requestAuthorization(toShare: [], read: readTypes) { success, error in
@@ -118,7 +118,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
         state: SyncState,
         forceFullScan: Bool
     ) async throws -> HealthChangeSet {
-        guard let sampleType = healthObjectType(for: type) as? HKSampleType else {
+        guard let sampleType = HealthMetricCatalog.objectType(for: type) as? HKSampleType else {
             throw HealthProviderError.unsupportedType(type)
         }
         let anchor = forceFullScan ? nil : decodeAnchor(state.anchors[type.rawValue])
@@ -160,18 +160,22 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
                     distanceKM: workoutDistance(workout)
                 )
             )
-        case .weight:
-            guard let quantity = sample as? HKQuantitySample else { return nil }
+        case .weight, .bodyFat:
+            guard let quantity = sample as? HKQuantitySample,
+                  let definition = HealthMetricCatalog.bodyMeasurementDefinition(for: type),
+                  let syncKey = SyncKey.bodyMeasurement(type: type, uuid: quantity.uuid) else { return nil }
             return HealthRecord(
-                syncKey: SyncKey.weight(uuid: quantity.uuid),
+                syncKey: syncKey,
                 source: source,
-                payload: .weight(
+                payload: .bodyMeasurement(
                     uuid: quantity.uuid.uuidString,
+                    kind: definition.kind,
                     measuredAt: quantity.endDate,
-                    valueKG: quantity.quantity.doubleValue(for: .gramUnit(with: .kilo))
+                    value: definition.convert(quantity.quantity.doubleValue(for: definition.unit))
                 )
             )
-        case .steps, .distance, .activeEnergy, .exerciseTime, .sleep:
+        case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
+             .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate:
             return nil
         }
     }
@@ -241,13 +245,15 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
 
         for type in types {
             await progress("读取\(type.displayName)…")
-            guard let quantityType = healthObjectType(for: type) as? HKQuantityType else {
+            guard let definition = HealthMetricCatalog.dailyDefinition(for: type),
+                  let quantityType = definition.quantityType else {
                 throw HealthProviderError.unsupportedType(type)
             }
             let response = try await anchoredSamples(sampleType: quantityType, anchor: nil, startDate: startDate)
 
             var typeIndex: [String: String] = [:]
             for sample in response.added {
+                // 离散指标（例如静息心率）以样本开始时间归属自然日。
                 let day = LocalDay.key(for: sample.startDate, calendar: calendar)
                 typeIndex[sample.uuid.uuidString] = day
                 affectedDays.insert(day)
@@ -262,34 +268,18 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
             guard let dayStart = LocalDay.start(of: day, calendar: calendar),
                   let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { continue }
 
-            var steps: Double?
-            var distanceKM: Double?
-            var activeEnergy: Double?
-            var exerciseMinutes: Double?
-
+            var values: [DailyMetricValue] = []
             for type in types {
-                let value = try await dailySum(type: type, start: dayStart, end: dayEnd)
-                switch type {
-                case .steps: steps = value
-                case .distance: distanceKM = value.map(HealthUnitConverter.metersToKilometers)
-                case .activeEnergy: activeEnergy = value
-                case .exerciseTime: exerciseMinutes = value.map(HealthUnitConverter.secondsToMinutes)
-                case .sleep, .workouts, .weight: break
-                }
+                guard let definition = HealthMetricCatalog.dailyDefinition(for: type) else { continue }
+                let entries = try await dailyValues(definition: definition, start: dayStart, end: dayEnd)
+                values.append(contentsOf: entries)
             }
 
             records.append(
                 HealthRecord(
                     syncKey: SyncKey.daily(day: day),
                     source: "Apple 健康",
-                    payload: .daily(
-                        day: day,
-                        selected: types,
-                        steps: steps,
-                        distanceKM: distanceKM,
-                        activeEnergyKcal: activeEnergy,
-                        exerciseMinutes: exerciseMinutes
-                    )
+                    payload: .daily(day: day, values: values)
                 )
             )
         }
@@ -297,31 +287,48 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
         return HealthChangeSet(records: records, dailySampleDays: indexes)
     }
 
-    private func dailySum(type: HealthDataType, start: Date, end: Date) async throws -> Double? {
-        guard let quantityType = healthObjectType(for: type) as? HKQuantityType else {
-            throw HealthProviderError.unsupportedType(type)
-        }
-        let unit: HKUnit
-        switch type {
-        case .steps: unit = .count()
-        case .distance: unit = .meter()
-        case .activeEnergy: unit = .kilocalorie()
-        case .exerciseTime: unit = .minute()
-        case .sleep, .workouts, .weight: return nil
+    private func dailyValues(
+        definition: DailyMetricDefinition,
+        start: Date,
+        end: Date
+    ) async throws -> [DailyMetricValue] {
+        guard let quantityType = definition.quantityType else {
+            throw HealthProviderError.unsupportedType(definition.type)
         }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [.strictStartDate])
-        return try await withCheckedThrowingContinuation { continuation in
+        let statistics = try await statistics(
+            quantityType: quantityType,
+            predicate: predicate,
+            options: definition.statisticsOptions,
+            label: "\(definition.type.displayName)统计"
+        )
+
+        return definition.components.map { component in
+            let quantity = statistics.flatMap { definition.quantity(from: $0, component: component) }
+            let raw = quantity.map { $0.doubleValue(for: definition.unit) }
+            let value = raw.map(definition.convert)
+            return DailyMetricValue(type: definition.type, component: component, value: value)
+        }
+    }
+
+    private func statistics(
+        quantityType: HKQuantityType,
+        predicate: NSPredicate,
+        options: HKStatisticsOptions,
+        label: String
+    ) async throws -> HKStatistics? {
+        try await withCheckedThrowingContinuation { continuation in
             let once = OnceBox()
             let timeout = Task {
                 try? await Task.sleep(for: .seconds(30))
                 if once.tryRun() {
-                    continuation.resume(throwing: HealthProviderError.timeout("\(type.displayName)统计"))
+                    continuation.resume(throwing: HealthProviderError.timeout(label))
                 }
             }
             let query = HKStatisticsQuery(
                 quantityType: quantityType,
                 quantitySamplePredicate: predicate,
-                options: .cumulativeSum
+                options: options
             ) { _, statistics, error in
                 guard once.tryRun() else { return }
                 timeout.cancel()
@@ -330,7 +337,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
                 } else if let error {
                     continuation.resume(throwing: error)
                 } else {
-                    continuation.resume(returning: statistics?.sumQuantity()?.doubleValue(for: unit))
+                    continuation.resume(returning: statistics)
                 }
             }
             store.execute(query)
@@ -389,18 +396,6 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
             return HealthUnitConverter.metersToKilometers(meters)
         }
         return nil
-    }
-
-    private func healthObjectType(for type: HealthDataType) -> HKObjectType? {
-        switch type {
-        case .steps: HKQuantityType.quantityType(forIdentifier: .stepCount)
-        case .distance: HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)
-        case .activeEnergy: HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned)
-        case .exerciseTime: HKQuantityType.quantityType(forIdentifier: .appleExerciseTime)
-        case .sleep: HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)
-        case .workouts: HKWorkoutType.workoutType()
-        case .weight: HKQuantityType.quantityType(forIdentifier: .bodyMass)
-        }
     }
 
     private func encodeAnchor(_ anchor: HKQueryAnchor) -> Data? {

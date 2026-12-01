@@ -30,7 +30,13 @@ enum NotionDatabaseSchema {
                 "Steps": property(numberBody, "当日步数"),
                 "Distance": property(numberBody, "步行与跑步距离，单位 km"),
                 "Active Energy": property(numberBody, "活动能量，单位 kcal"),
-                "Exercise Time": property(numberBody, "锻炼时长，单位分钟")
+                "Exercise Time": property(numberBody, "锻炼时长，单位分钟"),
+                "Resting Heart Rate": property(numberBody, "静息心率每日平均值，单位 bpm"),
+                "HRV": property(numberBody, "心率变异性 SDNN 每日平均值，单位 ms"),
+                "Blood Oxygen": property(numberBody, "血氧饱和度每日平均值，单位 %"),
+                "Blood Oxygen Min": property(numberBody, "血氧饱和度每日最低值，单位 %"),
+                "Blood Oxygen Max": property(numberBody, "血氧饱和度每日最高值，单位 %"),
+                "Respiratory Rate": property(numberBody, "呼吸频率每日平均值，单位 次/分钟")
             ]) { current, _ in current }
         case .sleep:
             properties.merge([
@@ -57,8 +63,19 @@ enum NotionDatabaseSchema {
         case .weight:
             properties.merge([
                 "HealthKit UUID": property(richTextBody, "HealthKit 样本标识，用于幂等同步"),
-                "Measurement Type": property(["select": .object([:])], "测量类型，当前为体重"),
-                "Value": property(numberBody, "体重，单位 kg"),
+                "Measurement Type": property([
+                    "select": .object(["options": .array([
+                        .object(["name": .string("Weight"), "color": .string("blue")]),
+                        .object(["name": .string("Body Fat"), "color": .string("orange")])
+                    ])])
+                ], "测量类型：Weight 体重，Body Fat 体脂率"),
+                "Value": property(numberBody, "测量数值，体脂率为百分比"),
+                "Unit": property([
+                    "select": .object(["options": .array([
+                        .object(["name": .string("kg"), "color": .string("blue")]),
+                        .object(["name": .string("%"), "color": .string("orange")])
+                    ])])
+                ], "数值单位：kg 或 %"),
                 "Recorded At": property(dateBody, "测量时间")
             ]) { current, _ in current }
         }

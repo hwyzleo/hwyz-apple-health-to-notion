@@ -154,6 +154,46 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(dailyStatus, "Deleted")
     }
 
+    func testSelectedDailyMetricWithoutSamplesProducesWarning() async throws {
+        let notion = FakeNotion()
+        let stateStore = MemoryStateStore()
+        let record = TestFixtures.daily()
+        let provider = FakeProvider { _, _ in
+            HealthChangeSet(
+                records: [record],
+                dailySampleDays: [
+                    .steps: ["sample-1": "2026-01-01"],
+                    .restingHeartRate: [:]
+                ]
+            )
+        }
+        let engine = SyncEngine(provider: provider, notion: notion, stateStore: stateStore, databases: TestFixtures.databases)
+
+        let result = await engine.sync(types: [.steps, .restingHeartRate], startDate: .now, forceFullScan: false)
+        let warnings = try XCTUnwrap(result.warnings)
+        XCTAssertTrue(warnings.contains { $0.contains("静息心率") })
+        XCTAssertFalse(warnings.contains { $0.contains("步数") })
+        XCTAssertEqual(result.failed, 0, "无样本只是提示，不应计为失败")
+    }
+
+    func testDailyMetricsWithSamplesProduceNoWarning() async {
+        let notion = FakeNotion()
+        let stateStore = MemoryStateStore()
+        let provider = FakeProvider { _, _ in
+            HealthChangeSet(
+                records: [TestFixtures.daily()],
+                dailySampleDays: [
+                    .steps: ["sample-1": "2026-01-01"],
+                    .restingHeartRate: ["sample-2": "2026-01-01"]
+                ]
+            )
+        }
+        let engine = SyncEngine(provider: provider, notion: notion, stateStore: stateStore, databases: TestFixtures.databases)
+
+        let result = await engine.sync(types: [.steps, .restingHeartRate], startDate: .now, forceFullScan: false)
+        XCTAssertNil(result.warnings)
+    }
+
     func testOneTypeFailureDoesNotBlockAnotherType() async throws {
         let notion = FakeNotion()
         let stateStore = MemoryStateStore()

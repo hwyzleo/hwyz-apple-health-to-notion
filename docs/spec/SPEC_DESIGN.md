@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v0.1 |
-| 状态 | 已实现基线设计 |
-| 对应需求 | `SPEC_REQUIREMENTS.md` v0.1（已确认） |
+| 文档版本 | v0.2 |
+| 状态 | 待实现 |
+| 对应需求 | `SPEC_REQUIREMENTS.md` v0.2（已确认） |
 
 ## 1. 技术选型
 
@@ -26,7 +26,8 @@ Core
   ├─ Storage：Keychain、配置及同步状态存储
   └─ Utilities：日期、同步键、内容哈希、JSON
 Health
-  └─ HealthDataProviding / HealthKitProvider
+  ├─ HealthDataProviding / HealthKitProvider
+  └─ HealthMetricAdapter：HealthKit 类型、单位、统计策略与记录转换
 Notion
   ├─ NotionGateway / NotionClient
   └─ 数据库 Schema 与健康记录属性映射
@@ -55,7 +56,9 @@ Sync
 - Notion API 不支持隐藏属性；`Sync Key` 与 `Sync Status` 仍保留用于幂等和软删除，其余技术字段已移除或在 schema 修复时删除。
 - 每日记录只写入当前已选指标：未选指标完全不出现在属性中，避免用 `null` 清空历史值；已选但当天无数据的指标写入 `null`。
 
-属性统一映射为内部 `JSONValue`，避免依赖第三方 JSON 库。数值单位在 HealthKit 适配器中统一转换：km、kcal、min、kg。
+属性统一映射为内部 `JSONValue`，避免依赖第三方 JSON 库。数值单位在 HealthKit 适配器中统一转换：km、kcal、min、kg、bpm、ms、次/分钟；血氧和体脂率从 0–1 比例转换为 0–100 的百分比数值；步数四舍五入为整数，避免第三方小数样本累加后出现不可读的小数。
+
+每日记录使用通用指标值列表，而非为每个指标增加一组固定关联值。每个指标值携带类型、统计分量（普通值/最低/最高）及可空数值；Mapper 根据类型定义映射 Notion 字段。体重和体脂率共用通用身体测量 Payload，包含测量类型、数值、单位、测量时间和 UUID。
 
 ## 5. 幂等 Upsert
 
@@ -63,9 +66,10 @@ Sync
 
 ```text
 daily:v1:yyyy-MM-dd
-sleep:v1:{HealthKit UUID}
+sleep:v2:yyyy-MM-dd
 workout:v1:{HealthKit UUID}
 weight:v1:{HealthKit UUID}
+bodyFat:v1:{HealthKit UUID}
 ```
 
 处理顺序：
@@ -99,7 +103,14 @@ weight:v1:{HealthKit UUID}
 
 ### 6.3 每日汇总
 
-步数、距离、活动能量和锻炼时长分别维护 Anchor 及 `样本 UUID -> 自然日` 索引：
+每日指标分为两类统计策略：
+
+- 累计求和：步数、距离、活动能量和锻炼时长，使用 `HKStatisticsOptions.cumulativeSum`。
+- 离散统计：静息心率、HRV、呼吸频率使用 `discreteAverage`；血氧在一次查询中读取 `discreteAverage`、`discreteMin`、`discreteMax`。
+
+各类型由适配器提供 HealthKit Quantity Type、HKUnit、统计选项和值转换，读取流程不在通用统计函数中硬编码具体指标。
+
+原有活动指标分别维护 Anchor 及 `样本 UUID -> 自然日` 索引：
 
 - 新增样本将其自然日加入待重算集合。
 - 删除样本通过本地索引找到原自然日并加入待重算集合。
@@ -110,8 +121,18 @@ weight:v1:{HealthKit UUID}
 
 自然日使用同步时的 `Calendar.current`。时区或夏令时变化后的全量重算通过“重新扫描”完成，避免同一日期生成不同键。
 
-## 6.3 同步可观测性
+### 6.4 原始身体测量与适配扩展
 
+- 体重和体脂率共用 `HKAnchoredObjectQuery`、通用身体测量 Payload 和 `Health Body Measurements` 数据库。
+- 适配器定义样本类型、单位转换、测量类型名称、同步键前缀及 Notion 映射元数据。
+- 新增普通每日指标或身体测量指标时，只增加注册定义及相应测试；特殊类型（例如睡眠）仍可有独立聚合器，不重写已有同步逻辑。
+- `HealthDataType.defaultSelection` 显式列出推荐默认的原有 7 项，不能以 `allCases` 作为默认选择。
+- 已持久化的选择集合保持原样，新版本增加的 case 不自动开启。
+
+### 6.5 同步可观测性
+
+- 每次手动同步开始前，先对已选类型调用读取授权请求：已决定的类型不会再次弹窗，重新安装或新增指标后的未决定类型会在本次同步前完成授权。
+- 若某个已选每日指标在同步范围内没有任何样本，同步结果新增非错误提示（例如“静息心率：所选范围内没有样本”），用于区分“无数据/未授权”与“同步失败”；提示不计入失败数。
 - 同步按阶段上报进度：准备、读取健康数据、待处理总数、写入/标记删除第 N 条、完成。
 - HealthKit 每读取一个指标、每统计一个自然日都会更新进度描述。
 - 单次 HealthKit 查询 60 秒、单日统计 30 秒超时，避免无限等待。
@@ -165,18 +186,21 @@ HealthKit Anchor 不与 Notion 处于同一事务，因此采用“先写远端�
 1. Notion Token：保存后调用 `/users/me` 识别凭据类型（内部连接或个人访问令牌）、集成名称和工作区，写入钥匙串并加载可访问页面。
 2. 父页面：调用 `POST /search` 列出可访问页面供选择；保留手动填写链接或 ID 的入口。Notion 搜索索引存在延迟且不能作为完整清单，因此手动入口是必要兜底。
 3. 选择父页面或手动确认后验证连接、创建或复用 4 个数据库，并保存页面标题。
-4. 7 个健康指标开关及“申请健康读取权限”。
-5. 首次同步开始日期。
-6. 维护：仅清除 Token；清除全部本地配置与同步状态。
+4. “健康数据”入口显示已选数量，进入独立选择页面。
+5. 独立选择页使用分类 List、名称搜索、全部/仅看已选分段过滤；每行显示开关、同步粒度与单位，底部提供“申请健康读取权限”。
+6. 选择即时持久化，不自动扩大老用户已有选择。
+7. 首次同步开始日期。
+8. 维护：仅清除 Token；清除全部本地配置与同步状态。
 
-上次同步时间与结果持久化在本地，App 重启后仍显示。
+首页已选名称最多展示 3 项，其余显示“等 N 项”。上次同步时间与结果持久化在本地，App 重启后仍显示。
 
 应用没有 HealthKit Observer、BGTask 或启动自动同步。
 
 ## 10. 测试策略
 
 - Notion URL/ID 解析与同步键稳定性。
-- 单位转换和记录属性映射。
+- 单位转换和记录属性映射，包括百分比转换、血氧三分量及通用身体测量。
+- 新增类型元数据分类、默认选择不随 `allCases` 扩大、未选每日字段不写入。
 - 首次创建、重复不变、内容变化更新。
 - 超时重放不重复插入。
 - 写入失败时 Anchor 不推进。

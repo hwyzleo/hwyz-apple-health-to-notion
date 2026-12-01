@@ -5,14 +5,33 @@ enum SyncKey {
     static func sleep(day: String) -> String { "sleep:v2:\(day)" }
     static func workout(uuid: UUID) -> String { "workout:v1:\(uuid.uuidString)" }
     static func weight(uuid: UUID) -> String { "weight:v1:\(uuid.uuidString)" }
+    static func bodyFat(uuid: UUID) -> String { "bodyFat:v1:\(uuid.uuidString)" }
+
+    static func bodyMeasurement(type: HealthDataType, uuid: UUID) -> String? {
+        switch type {
+        case .weight: weight(uuid: uuid)
+        case .bodyFat: bodyFat(uuid: uuid)
+        default: nil
+        }
+    }
 
     static func deletedKey(for type: HealthDataType, uuid: UUID) -> String? {
         switch type {
-        case .sleep: nil
         case .workouts: workout(uuid: uuid)
         case .weight: weight(uuid: uuid)
-        case .steps, .distance, .activeEnergy, .exerciseTime: nil
+        case .bodyFat: bodyFat(uuid: uuid)
+        case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
+             .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate:
+            nil
         }
+    }
+
+    /// 依据同步键前缀判断目标数据库，新增类型只需扩展前缀映射。
+    static func databaseKind(forKey key: String) -> NotionDatabaseKind {
+        if key.hasPrefix(HealthDataType.sleep.syncKeyPrefix) { return .sleep }
+        if key.hasPrefix(HealthDataType.workouts.syncKeyPrefix) { return .workout }
+        if key.hasPrefix(HealthDataType.steps.syncKeyPrefix) { return .daily }
+        return .weight
     }
 }
 
@@ -33,4 +52,10 @@ enum HealthUnitConverter {
     static func metersToKilometers(_ value: Double) -> Double { value / 1_000 }
     static func secondsToMinutes(_ value: Double) -> Double { value / 60 }
     static func gramsToKilograms(_ value: Double) -> Double { value / 1_000 }
+
+    /// HealthKit 的比例值可能是 0–1（例如 0.98），也可能已经是百分比（98）。
+    /// 统一转换为 0–100 的百分比数值。
+    static func percentValue(_ raw: Double) -> Double {
+        raw <= 1.5 ? raw * 100 : raw
+    }
 }

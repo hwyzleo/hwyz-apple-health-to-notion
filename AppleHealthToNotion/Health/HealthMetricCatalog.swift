@@ -1,0 +1,160 @@
+import Foundation
+import HealthKit
+
+/// 每日汇总指标的统计方式。
+enum DailyAggregation {
+    /// 累计求和，例如步数、活动能量。
+    case cumulative
+    /// 离散统计，例如静息心率、血氧。可同时提供平均值、最低和最高值。
+    case discrete
+}
+
+/// 每日指标的 HealthKit 定义。新增普通每日指标时，只需在此注册。
+struct DailyMetricDefinition {
+    let type: HealthDataType
+    let identifier: HKQuantityTypeIdentifier
+    let unit: HKUnit
+    let aggregation: DailyAggregation
+    let components: [DailyMetricValue.Component]
+
+    var quantityType: HKQuantityType? {
+        HKQuantityType.quantityType(forIdentifier: identifier)
+    }
+
+    var statisticsOptions: HKStatisticsOptions {
+        switch aggregation {
+        case .cumulative:
+            return .cumulativeSum
+        case .discrete:
+            var options: HKStatisticsOptions = [.discreteAverage]
+            if components.contains(.minimum) { options.insert(.discreteMin) }
+            if components.contains(.maximum) { options.insert(.discreteMax) }
+            return options
+        }
+    }
+
+    /// 将 HealthKit 单位下的原始值转换为 Notion 使用的单位。
+    func convert(_ raw: Double) -> Double {
+        switch type {
+        case .bloodOxygen:
+            return HealthUnitConverter.percentValue(raw)
+        case .steps:
+            // 第三方应用可能写入小数步数，累加后会出现 10948.56 之类的值。
+            return raw.rounded()
+        default:
+            return raw
+        }
+    }
+
+    func quantity(from statistics: HKStatistics, component: DailyMetricValue.Component) -> HKQuantity? {
+        switch aggregation {
+        case .cumulative:
+            return component == .value ? statistics.sumQuantity() : nil
+        case .discrete:
+            switch component {
+            case .value: return statistics.averageQuantity()
+            case .minimum: return statistics.minimumQuantity()
+            case .maximum: return statistics.maximumQuantity()
+            }
+        }
+    }
+}
+
+/// 原始身体测量样本的定义。
+struct BodyMeasurementDefinition {
+    let type: HealthDataType
+    let kind: BodyMeasurementKind
+    let identifier: HKQuantityTypeIdentifier
+    let unit: HKUnit
+
+    var quantityType: HKQuantityType? {
+        HKQuantityType.quantityType(forIdentifier: identifier)
+    }
+
+    func convert(_ raw: Double) -> Double {
+        switch kind {
+        case .weight: raw
+        case .bodyFat: HealthUnitConverter.percentValue(raw)
+        }
+    }
+}
+
+enum HealthMetricCatalog {
+    static func dailyDefinition(for type: HealthDataType) -> DailyMetricDefinition? {
+        switch type {
+        case .steps:
+            DailyMetricDefinition(
+                type: type, identifier: .stepCount, unit: .count(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .distance:
+            DailyMetricDefinition(
+                type: type, identifier: .distanceWalkingRunning, unit: .meterUnit(with: .kilo),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .activeEnergy:
+            DailyMetricDefinition(
+                type: type, identifier: .activeEnergyBurned, unit: .kilocalorie(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .exerciseTime:
+            DailyMetricDefinition(
+                type: type, identifier: .appleExerciseTime, unit: .minute(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .restingHeartRate:
+            DailyMetricDefinition(
+                type: type, identifier: .restingHeartRate, unit: heartRateUnit,
+                aggregation: .discrete, components: [.value]
+            )
+        case .heartRateVariability:
+            DailyMetricDefinition(
+                type: type, identifier: .heartRateVariabilitySDNN, unit: .secondUnit(with: .milli),
+                aggregation: .discrete, components: [.value]
+            )
+        case .bloodOxygen:
+            DailyMetricDefinition(
+                type: type, identifier: .oxygenSaturation, unit: .percent(),
+                aggregation: .discrete, components: [.value, .minimum, .maximum]
+            )
+        case .respiratoryRate:
+            DailyMetricDefinition(
+                type: type, identifier: .respiratoryRate, unit: heartRateUnit,
+                aggregation: .discrete, components: [.value]
+            )
+        case .sleep, .workouts, .weight, .bodyFat:
+            nil
+        }
+    }
+
+    static func bodyMeasurementDefinition(for type: HealthDataType) -> BodyMeasurementDefinition? {
+        switch type {
+        case .weight:
+            BodyMeasurementDefinition(
+                type: type, kind: .weight, identifier: .bodyMass, unit: .gramUnit(with: .kilo)
+            )
+        case .bodyFat:
+            BodyMeasurementDefinition(
+                type: type, kind: .bodyFat, identifier: .bodyFatPercentage, unit: .percent()
+            )
+        default:
+            nil
+        }
+    }
+
+    static var heartRateUnit: HKUnit { HKUnit.count().unitDivided(by: .minute()) }
+
+    static func objectType(for type: HealthDataType) -> HKObjectType? {
+        if let definition = dailyDefinition(for: type) {
+            return definition.quantityType
+        }
+        if let definition = bodyMeasurementDefinition(for: type) {
+            return definition.quantityType
+        }
+        switch type {
+        case .sleep: return HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)
+        case .workouts: return HKWorkoutType.workoutType()
+        default: return nil
+        }
+    }
+}

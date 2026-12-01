@@ -50,10 +50,16 @@ final class MainViewModel: ObservableObject {
         return configuration.parentPageID ?? "未配置"
     }
 
-    var selectedTypeNames: String {
-        HealthDataType.allCases.filter { configuration.selectedTypes.contains($0) }
+    var selectedTypeCount: Int { configuration.selectedTypes.count }
+
+    /// 类型较多时只展示前 3 项，避免首页被长列表撞击。
+    var selectedTypeSummary: String {
+        let names = HealthDataType.groupedByCategory
+            .flatMap(\.types)
+            .filter { configuration.selectedTypes.contains($0) }
             .map(\.displayName)
-            .joined(separator: "、")
+        guard names.count > 3 else { return names.joined(separator: "、") }
+        return names.prefix(3).joined(separator: "、") + " 等 \(names.count) 项"
     }
 
     var syncRangeText: String {
@@ -269,6 +275,17 @@ final class MainViewModel: ObservableObject {
             verifiedDatabases = try await ensureDatabases(client: client, current: databases)
         } catch {
             errorText = "Notion 数据库不可用：\(error.localizedDescription)\n请到设置页重新选择父页面以重建数据库。"
+            statusText = "同步未开始"
+            return
+        }
+
+        // 重新安装或新增指标后，读取权限尚未确定。手动同步前补一次授权请求：
+        // 已决定的类型不会重复弹窗，未决定的类型会在本次同步前完成授权。
+        do {
+            statusText = "正在确认健康读取权限…"
+            try await provider.requestAuthorization(for: configuration.selectedTypes)
+        } catch {
+            errorText = "健康数据授权未完成：\(error.localizedDescription)"
             statusText = "同步未开始"
             return
         }

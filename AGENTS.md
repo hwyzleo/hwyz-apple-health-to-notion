@@ -15,7 +15,7 @@
 
 ## 当前阶段
 
-当前仅完成需求 SPEC，尚未开始 iOS 工程和技术设计实现。
+已实现首版同步闭环（需求 SPEC v0.2）。新增健康数据类型时，先更新 `docs/spec/SPEC_REQUIREMENTS.md` 与 `docs/spec/SPEC_DESIGN.md`，再在 `HealthMetricCatalog` 中注册并补充测试。
 
 ## 核心约束
 

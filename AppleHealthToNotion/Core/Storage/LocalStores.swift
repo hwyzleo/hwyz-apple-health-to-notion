@@ -59,21 +59,12 @@ final class UserDefaultsSyncStateStore: SyncStateStoring {
         for type in types {
             state.anchors.removeValue(forKey: type.rawValue)
             state.dailySampleDays.removeValue(forKey: type.rawValue)
-            let prefix = Self.hashPrefix(for: type)
+            let prefix = type.syncKeyPrefix
             state.contentHashes = state.contentHashes.filter { !$0.key.hasPrefix(prefix) }
         }
         if types.contains(.sleep) {
             state.sleepDays = []
         }
         save(state)
-    }
-
-    private static func hashPrefix(for type: HealthDataType) -> String {
-        switch type {
-        case .steps, .distance, .activeEnergy, .exerciseTime: "daily:"
-        case .sleep: "sleep:"
-        case .workouts: "workout:"
-        case .weight: "weight:"
-        }
     }
 }

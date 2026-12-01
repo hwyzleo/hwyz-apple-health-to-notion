@@ -23,6 +23,7 @@ struct SyncEngine {
         progress: @Sendable (SyncProgress) async -> Void = { _ in }
     ) async -> SyncSummary {
         var summary = SyncSummary()
+        var warnings: [String] = []
         var state = stateStore.load()
 
         await progress(SyncProgress(phase: .preparing, message: "准备同步…"))
@@ -165,7 +166,7 @@ struct SyncEngine {
                         do {
                             let changed = try await markDeleted(
                                 syncKey: key,
-                                databaseID: databases.id(for: databaseKind(for: key)),
+                                databaseID: databases.id(for: SyncKey.databaseKind(forKey: key)),
                                 knownHash: state.contentHashes[key]
                             )
                             state.contentHashes[key] = NotionRecordMapper.deletionHash(syncKey: key)
@@ -191,7 +192,7 @@ struct SyncEngine {
                     }
                 } else if group.contains(where: \.isDaily) {
                     let days = changes.records.compactMap { record -> String? in
-                        guard case .daily(let day, _, _, _, _, _) = record.payload else { return nil }
+                        guard case .daily(let day, _) = record.payload else { return nil }
                         return day
                     }.sorted()
                     if let first = days.first, let last = days.last {
@@ -206,6 +207,13 @@ struct SyncEngine {
                     var details = summary.details ?? [:]
                     details[label] = detail
                     summary.details = details
+                }
+
+                // 已选每日指标在范围内没有任何样本时，给出可理解的提示，
+                // 区分“无数据 / 未授权”与“同步失败”。
+                for type in group.filter(\.isDaily).sorted(by: { $0.displayName < $1.displayName }) {
+                    guard changes.dailySampleDays[type]?.isEmpty != false else { continue }
+                    warnings.append("\(type.displayName)：所选范围内没有样本。请确认已在“健康”App 中授权，并且设备已记录该指标")
                 }
 
                 if !groupFailed && !cancelled {
@@ -230,6 +238,9 @@ struct SyncEngine {
         }
 
         stateStore.save(state)
+        if !warnings.isEmpty {
+            summary.warnings = warnings
+        }
         let finalMessage = cancelled
             ? "同步已取消"
             : (summary.failed == 0 ? "同步完成" : "同步完成，\(summary.failed) 项失败")
@@ -278,12 +289,6 @@ struct SyncEngine {
             properties: NotionRecordMapper.deletionProperties(syncKey: syncKey)
         )
         return true
-    }
-
-    private func databaseKind(for syncKey: String) -> NotionDatabaseKind {
-        if syncKey.hasPrefix("sleep:") { return .sleep }
-        if syncKey.hasPrefix("workout:") { return .workout }
-        return .weight
     }
 
     private func groupLabel(_ group: Set<HealthDataType>) -> String {

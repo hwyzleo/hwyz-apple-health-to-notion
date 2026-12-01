@@ -222,18 +222,16 @@ struct SettingsView: View {
 
     private var healthSection: some View {
         Section {
-            ForEach(HealthDataType.allCases) { type in
-                Toggle(type.displayName, isOn: Binding(
-                    get: { model.configuration.selectedTypes.contains(type) },
-                    set: { model.setType(type, enabled: $0) }
-                ))
-            }
-            Button {
-                Task { await model.requestHealthAuthorization() }
+            NavigationLink {
+                HealthDataTypeSelectionView()
             } label: {
-                Label("申请健康读取权限", systemImage: "heart.text.square")
+                HStack {
+                    Label("健康数据", systemImage: "heart.text.square")
+                    Spacer()
+                    Text("已选 \(model.configuration.selectedTypes.count) 项")
+                        .foregroundStyle(.secondary)
+                }
             }
-            .disabled(model.isBusy || model.configuration.selectedTypes.isEmpty)
             if !model.healthAvailable {
                 Text("当前设备不支持 Apple 健康数据，请使用真实 iPhone 运行。")
                     .foregroundStyle(.red)
@@ -241,7 +239,7 @@ struct SettingsView: View {
         } header: {
             Text("健康数据")
         } footer: {
-            Text("只读取所选类型，不写入 Apple 健康。取消选择只停止后续同步，不会删除已同步的数据。")
+            Text("进入后可按分类选择、搜索或仅看已选，并申请健康读取权限。只读取所选类型，不写入 Apple 健康。")
         }
     }
 

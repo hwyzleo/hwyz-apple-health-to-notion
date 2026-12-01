@@ -1,14 +1,73 @@
 import Foundation
 
+/// 每日记录中的一个指标值。仅在指标被用户选中时才会出现；
+/// `value` 为 nil 表示已选但当天无样本，写入 Notion 时对应属性留空。
+struct DailyMetricValue: Equatable, Sendable {
+    enum Component: String, Codable, Equatable, Sendable {
+        case value
+        case minimum
+        case maximum
+
+        var notionSuffix: String {
+            switch self {
+            case .value: ""
+            case .minimum: " Min"
+            case .maximum: " Max"
+            }
+        }
+    }
+
+    var type: HealthDataType
+    var component: Component
+    var value: Double?
+
+    init(type: HealthDataType, component: Component = .value, value: Double?) {
+        self.type = type
+        self.component = component
+        self.value = value
+    }
+
+    var notionPropertyName: String? {
+        guard let base = type.notionDailyFieldName else { return nil }
+        return base + component.notionSuffix
+    }
+}
+
+enum BodyMeasurementKind: String, Codable, Equatable, Sendable {
+    case weight
+    case bodyFat
+
+    var healthDataType: HealthDataType {
+        switch self {
+        case .weight: .weight
+        case .bodyFat: .bodyFat
+        }
+    }
+
+    var notionLabel: String {
+        switch self {
+        case .weight: "Weight"
+        case .bodyFat: "Body Fat"
+        }
+    }
+
+    var unit: String {
+        switch self {
+        case .weight: "kg"
+        case .bodyFat: "%"
+        }
+    }
+
+    var formattedValue: String {
+        switch self {
+        case .weight: "%.2f kg"
+        case .bodyFat: "%.1f %%"
+        }
+    }
+}
+
 enum HealthRecordPayload: Equatable, Sendable {
-    case daily(
-        day: String,
-        selected: Set<HealthDataType>,
-        steps: Double?,
-        distanceKM: Double?,
-        activeEnergyKcal: Double?,
-        exerciseMinutes: Double?
-    )
+    case daily(day: String, values: [DailyMetricValue])
     case sleepSession(
         day: String,
         bedtime: Date,
@@ -29,7 +88,7 @@ enum HealthRecordPayload: Equatable, Sendable {
         activeEnergyKcal: Double?,
         distanceKM: Double?
     )
-    case weight(uuid: String, measuredAt: Date, valueKG: Double)
+    case bodyMeasurement(uuid: String, kind: BodyMeasurementKind, measuredAt: Date, value: Double)
 }
 
 struct HealthRecord: Equatable, Sendable {
@@ -42,7 +101,7 @@ struct HealthRecord: Equatable, Sendable {
         case .daily: .daily
         case .sleepSession: .sleep
         case .workout: .workout
-        case .weight: .weight
+        case .bodyMeasurement: .weight
         }
     }
 }
@@ -89,6 +148,8 @@ struct SyncSummary: Codable, Equatable, Sendable {
     var markedDeleted = 0
     var failed = 0
     var errors: [String] = []
+    /// 非错误提示，例如已选指标在范围内没有任何样本。
+    var warnings: [String]?
     var details: [String: String]?
 
     mutating func merge(_ other: SyncSummary) {
@@ -98,5 +159,8 @@ struct SyncSummary: Codable, Equatable, Sendable {
         markedDeleted += other.markedDeleted
         failed += other.failed
         errors.append(contentsOf: other.errors)
+        if let otherWarnings = other.warnings, !otherWarnings.isEmpty {
+            warnings = (warnings ?? []) + otherWarnings
+        }
     }
 }

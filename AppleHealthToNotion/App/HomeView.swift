@@ -21,10 +21,10 @@ struct HomeView: View {
                 Text(model.parentDisplay)
                     .multilineTextAlignment(.trailing)
             }
-            LabeledContent("已选健康数据", value: "\(model.configuration.selectedTypes.count) 项")
+            LabeledContent("已选健康数据", value: "\(model.selectedTypeCount) 项")
             LabeledContent("同步范围", value: model.syncRangeText)
-            if !model.selectedTypeNames.isEmpty {
-                Text(model.selectedTypeNames)
+            if !model.selectedTypeSummary.isEmpty {
+                Text(model.selectedTypeSummary)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -54,6 +54,16 @@ struct HomeView: View {
                     LabeledContent(key, value: details[key] ?? "")
                         .font(.footnote)
                 }
+            }
+            if let warnings = model.summary?.warnings, !warnings.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(warnings, id: \.self) { warning in
+                        Label(warning, systemImage: "info.circle")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(.vertical, 2)
             }
 
             Button {

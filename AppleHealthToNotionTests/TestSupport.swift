@@ -181,11 +181,30 @@ enum TestFixtures {
             source: "Apple 健康",
             payload: .daily(
                 day: day,
-                selected: [.steps, .distance, .activeEnergy, .exerciseTime],
-                steps: steps,
-                distanceKM: distance,
-                activeEnergyKcal: energy,
-                exerciseMinutes: exercise
+                values: [
+                    DailyMetricValue(type: .steps, value: steps),
+                    DailyMetricValue(type: .distance, value: distance),
+                    DailyMetricValue(type: .activeEnergy, value: energy),
+                    DailyMetricValue(type: .exerciseTime, value: exercise)
+                ]
+            )
+        )
+    }
+
+    static func bodyMeasurement(
+        kind: BodyMeasurementKind = .weight,
+        value: Double = 72.34,
+        uuid: UUID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+    ) -> HealthRecord {
+        let type = kind.healthDataType
+        return HealthRecord(
+            syncKey: SyncKey.bodyMeasurement(type: type, uuid: uuid)!,
+            source: "Scale",
+            payload: .bodyMeasurement(
+                uuid: uuid.uuidString,
+                kind: kind,
+                measuredAt: Date(timeIntervalSince1970: 1_700_000_000),
+                value: value
             )
         )
     }
