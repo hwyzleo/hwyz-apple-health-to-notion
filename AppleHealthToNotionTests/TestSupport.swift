@@ -44,7 +44,7 @@ actor FakeNotion: NotionGateway {
     }
 
     func initializeDatabases(parentPageID: String) async throws -> NotionDatabaseIDs {
-        NotionDatabaseIDs(daily: "db-daily", sleep: "db-sleep", workouts: "db-workouts", bodyMeasurements: "db-weight", nutrition: "db-nutrition")
+        NotionDatabaseIDs(daily: "db-daily", sleep: "db-sleep", workouts: "db-workouts", bodyMeasurements: "db-weight", nutrition: "db-nutrition", bloodPressure: "db-bp")
     }
 
     func pages(databaseID: String, syncKey: String) async throws -> [NotionPage] {
@@ -171,8 +171,26 @@ enum TestFixtures {
         sleep: "db-sleep",
         workouts: "db-workouts",
         bodyMeasurements: "db-weight",
-        nutrition: "db-nutrition"
+        nutrition: "db-nutrition",
+        bloodPressure: "db-bp"
     )
+
+    static func bloodPressure(
+        systolic: Double = 121,
+        diastolic: Double = 78,
+        uuid: UUID = UUID(uuidString: "99999999-8888-7777-6666-555555555555")!
+    ) -> HealthRecord {
+        HealthRecord(
+            syncKey: SyncKey.bloodPressure(uuid: uuid),
+            source: "血压计",
+            payload: .bloodPressure(
+                uuid: uuid.uuidString,
+                systolic: systolic,
+                diastolic: diastolic,
+                measuredAt: Date(timeIntervalSince1970: 1_700_000_000)
+            )
+        )
+    }
 
     static func nutrition(
         day: String = "2026-01-01",

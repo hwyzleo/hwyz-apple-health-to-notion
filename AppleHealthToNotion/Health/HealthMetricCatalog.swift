@@ -163,7 +163,7 @@ enum HealthMetricCatalog {
                 type: type, identifier: .dietaryFatTotal, unit: .gram(),
                 aggregation: .cumulative, components: [.value]
             )
-        case .sleep, .workouts, .weight, .bodyFat, .bmi:
+        case .sleep, .workouts, .weight, .bodyFat, .bmi, .bloodPressure:
             nil
         }
     }
@@ -202,6 +202,13 @@ enum HealthMetricCatalog {
             return [HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)].compactMap { $0 }
         case .workouts:
             return [HKWorkoutType.workoutType()]
+        case .bloodPressure:
+            // 血压是相关性样本，需同时读取相关性类型和两个分量类型。
+            return [
+                HKCorrelationType.correlationType(forIdentifier: .bloodPressure),
+                HKQuantityType.quantityType(forIdentifier: .bloodPressureSystolic),
+                HKQuantityType.quantityType(forIdentifier: .bloodPressureDiastolic)
+            ].compactMap { $0 }
         default:
             return []
         }

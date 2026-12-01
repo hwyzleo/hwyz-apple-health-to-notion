@@ -178,7 +178,8 @@ final class NotionClient: NotionGateway {
             sleep: try await database(for: .sleep),
             workouts: try await database(for: .workout),
             bodyMeasurements: try await database(for: .weight),
-            nutrition: try await database(for: .nutrition)
+            nutrition: try await database(for: .nutrition),
+            bloodPressure: try await database(for: .bloodPressure)
         )
     }
 

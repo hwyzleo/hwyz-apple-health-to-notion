@@ -140,7 +140,8 @@ final class MappingTests: XCTestCase {
             .sleep: ["名称", "同步键", "来源", "同步状态", "日期", "入睡时间", "醒来时间", "睡眠时长", "深睡", "核心睡眠", "REM", "清醒", "卧床"],
             .workout: ["名称", "同步键", "来源", "同步状态", "UUID", "训练类型", "开始时间", "结束时间", "时长", "活动能量", "距离"],
             .weight: ["名称", "同步键", "来源", "同步状态", "UUID", "测量类型", "数值", "单位", "测量时间"],
-            .nutrition: ["名称", "同步键", "来源", "同步状态", "日期", "饮水", "膳食能量", "蛋白质", "碳水", "脂肪"]
+            .nutrition: ["名称", "同步键", "来源", "同步状态", "日期", "饮水", "膳食能量", "蛋白质", "碳水", "脂肪"],
+            .bloodPressure: ["名称", "同步键", "来源", "同步状态", "UUID", "收缩压", "舒张压", "测量时间"]
         ]
         for (kind, keys) in expected {
             let actual = Set(NotionDatabaseSchema.properties(for: kind).keys)
@@ -178,7 +179,7 @@ final class MappingTests: XCTestCase {
     func testNewTypesAreNotInDefaultSelection() {
         XCTAssertEqual(AppConfiguration.initial.selectedTypes, HealthDataType.defaultSelection)
         let newTypes: [HealthDataType] = [
-            .bodyFat, .bmi, .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
+            .bodyFat, .bmi, .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate, .bloodPressure,
             .basalEnergy, .totalEnergyBurned, .water, .dietaryEnergy, .protein, .carbohydrates, .fat
         ]
         for type in newTypes {
@@ -314,12 +315,36 @@ final class MappingTests: XCTestCase {
         XCTAssertEqual(properties["单位"]?["select"]?["name"]?.stringValue, "kg/m²")
     }
 
+    func testBloodPressureRecordMapsToItsOwnDatabase() {
+        let record = TestFixtures.bloodPressure(systolic: 121.4, diastolic: 78.6)
+        let properties = NotionRecordMapper.properties(for: record)
+        XCTAssertEqual(record.databaseKind, .bloodPressure)
+        XCTAssertTrue(record.syncKey.hasPrefix("bp:v1:"))
+        XCTAssertEqual(properties["收缩压"]?["number"], .number(121.4))
+        XCTAssertEqual(properties["舒张压"]?["number"], .number(78.6))
+        XCTAssertNotNil(properties["测量时间"])
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Active")
+        XCTAssertNil(properties["数值"], "血压记录不应混入身体测量字段")
+
+        let name = properties["名称"]?["title"]?.arrayValue?.first?["text"]?["content"]?.stringValue
+        XCTAssertEqual(name?.contains("121/79 mmHg"), true)
+    }
+
+    func testBloodPressureDeletionDetection() {
+        let kept = SyncKey.bloodPressure(uuid: UUID())
+        let removed = SyncKey.bloodPressure(uuid: UUID())
+        let keys = ["weight:v1:AAA", kept, removed]
+        let deleted = HealthKitProvider.bloodPressureDeletionKeys(knownKeys: keys, foundKeys: [kept])
+        XCTAssertEqual(deleted, [removed], "只把消失的血压键标记为删除，其他类型不受影响")
+    }
+
     func testDatabaseIDsDecodeWithoutNutritionField() throws {
         let json = """
         {"daily":"d","sleep":"s","workouts":"w","bodyMeasurements":"b"}
         """
         let ids = try JSONDecoder().decode(NotionDatabaseIDs.self, from: Data(json.utf8))
         XCTAssertEqual(ids.nutrition, "", "旧配置缺 nutrition 时应解码为空，下次连接时补建")
+        XCTAssertEqual(ids.bloodPressure, "", "旧配置缺 bloodPressure 时应解码为空")
         XCTAssertEqual(ids.daily, "d")
     }
 

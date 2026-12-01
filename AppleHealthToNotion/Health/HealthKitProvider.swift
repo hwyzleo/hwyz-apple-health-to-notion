@@ -102,7 +102,13 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
         }
         for type in types where !type.isDaily && type != .sleep {
             await progress("读取\(type.displayName)…")
-            let partial = try await rawChanges(type: type, startDate: startDate, state: state, forceFullScan: forceFullScan)
+            let partial: HealthChangeSet
+            if type == .bloodPressure {
+                // 血压使用相关性查询，不支持增量锚点，每次按所选范围重读。
+                partial = try await bloodPressureChanges(startDate: startDate, state: state)
+            } else {
+                partial = try await rawChanges(type: type, startDate: startDate, state: state, forceFullScan: forceFullScan)
+            }
             result.records.append(contentsOf: partial.records)
             result.deletedKeys.append(contentsOf: partial.deletedKeys)
             result.anchors.merge(partial.anchors) { _, new in new }
@@ -177,7 +183,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
         case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
              .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
              .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
-             .basalEnergy, .totalEnergyBurned:
+             .basalEnergy, .totalEnergyBurned, .bloodPressure:
             return nil
         }
     }
@@ -229,6 +235,74 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
     private func sourceLabel(_ sources: [String]) -> String {
         if sources.count == 1 { return sources[0] }
         return sources.isEmpty ? "Apple 健康" : "Apple 健康（\(sources.count) 个来源）"
+    }
+
+    // MARK: - Blood pressure
+
+    private func bloodPressureChanges(startDate: Date, state: SyncState) async throws -> HealthChangeSet {
+        guard let correlationType = HKCorrelationType.correlationType(forIdentifier: .bloodPressure),
+              let systolicType = HKQuantityType.quantityType(forIdentifier: .bloodPressureSystolic),
+              let diastolicType = HKQuantityType.quantityType(forIdentifier: .bloodPressureDiastolic) else {
+            throw HealthProviderError.missingQuantityType
+        }
+        let predicate = HKQuery.predicateForSamples(withStart: startDate, end: nil)
+        let correlations = try await correlationSamples(type: correlationType, predicate: predicate)
+
+        var changes = HealthChangeSet()
+        var foundKeys = Set<String>()
+        for correlation in correlations {
+            guard let systolic = correlation.objects(for: systolicType).first as? HKQuantitySample,
+                  let diastolic = correlation.objects(for: diastolicType).first as? HKQuantitySample else { continue }
+            let key = SyncKey.bloodPressure(uuid: correlation.uuid)
+            foundKeys.insert(key)
+            changes.records.append(
+                HealthRecord(
+                    syncKey: key,
+                    source: correlation.sourceRevision.source.name,
+                    payload: .bloodPressure(
+                        uuid: correlation.uuid.uuidString,
+                        systolic: systolic.quantity.doubleValue(for: .millimeterOfMercury()),
+                        diastolic: diastolic.quantity.doubleValue(for: .millimeterOfMercury()),
+                        measuredAt: correlation.startDate
+                    )
+                )
+            )
+        }
+
+        // 相关性查询不返回删除对象，用本地已同步的血压键做差集识别被删除的测量。
+        changes.deletedKeys = Self.bloodPressureDeletionKeys(knownKeys: state.pageMappings.keys, foundKeys: foundKeys)
+        return changes
+    }
+
+    /// 已知（已同步）键中不再出现在本次查询结果里的部分。
+    static func bloodPressureDeletionKeys(knownKeys: some Sequence<String>, foundKeys: Set<String>) -> [String] {
+        Set(knownKeys.filter { $0.hasPrefix(HealthDataType.bloodPressure.syncKeyPrefix) })
+            .subtracting(foundKeys)
+            .sorted()
+    }
+
+    private func correlationSamples(type: HKCorrelationType, predicate: NSPredicate) async throws -> [HKCorrelation] {
+        try await withCheckedThrowingContinuation { continuation in
+            let once = OnceBox()
+            let timeout = Task {
+                try? await Task.sleep(for: .seconds(60))
+                if once.tryRun() {
+                    continuation.resume(throwing: HealthProviderError.timeout("读取血压"))
+                }
+            }
+            let query = HKCorrelationQuery(type: type, predicate: predicate, samplePredicates: nil) { _, correlations, error in
+                guard once.tryRun() else { return }
+                timeout.cancel()
+                if let hkError = error as? HKError, hkError.code == .errorNoData {
+                    continuation.resume(returning: [])
+                } else if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: correlations ?? [])
+                }
+            }
+            store.execute(query)
+        }
     }
 
     // MARK: - Daily aggregation

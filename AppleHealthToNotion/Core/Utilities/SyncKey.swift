@@ -8,6 +8,7 @@ enum SyncKey {
     static func weight(uuid: UUID) -> String { "weight:v1:\(uuid.uuidString)" }
     static func bodyFat(uuid: UUID) -> String { "bodyFat:v1:\(uuid.uuidString)" }
     static func bmi(uuid: UUID) -> String { "bmi:v1:\(uuid.uuidString)" }
+    static func bloodPressure(uuid: UUID) -> String { "bp:v1:\(uuid.uuidString)" }
 
     static func bodyMeasurement(type: HealthDataType, uuid: UUID) -> String? {
         switch type {
@@ -24,6 +25,7 @@ enum SyncKey {
         case .weight: weight(uuid: uuid)
         case .bodyFat: bodyFat(uuid: uuid)
         case .bmi: bmi(uuid: uuid)
+        case .bloodPressure: bloodPressure(uuid: uuid)
         case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
              .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
              .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
@@ -38,6 +40,7 @@ enum SyncKey {
         if key.hasPrefix(HealthDataType.workouts.syncKeyPrefix) { return .workout }
         if key.hasPrefix(HealthDataType.steps.syncKeyPrefix) { return .daily }
         if key.hasPrefix(HealthDataType.water.syncKeyPrefix) { return .nutrition }
+        if key.hasPrefix(HealthDataType.bloodPressure.syncKeyPrefix) { return .bloodPressure }
         return .weight
     }
 }

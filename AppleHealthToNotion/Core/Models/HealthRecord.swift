@@ -95,6 +95,7 @@ enum HealthRecordPayload: Equatable, Sendable {
         distanceKM: Double?
     )
     case bodyMeasurement(uuid: String, kind: BodyMeasurementKind, measuredAt: Date, value: Double)
+    case bloodPressure(uuid: String, systolic: Double, diastolic: Double, measuredAt: Date)
 }
 
 struct HealthRecord: Equatable, Sendable {
@@ -109,6 +110,7 @@ struct HealthRecord: Equatable, Sendable {
         case .sleepSession: .sleep
         case .workout: .workout
         case .bodyMeasurement: .weight
+        case .bloodPressure: .bloodPressure
         }
     }
 }

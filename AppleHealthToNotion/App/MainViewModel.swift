@@ -392,7 +392,8 @@ final class MainViewModel: ObservableObject {
                 (current.sleep, .sleep),
                 (current.workouts, .workout),
                 (current.bodyMeasurements, .weight),
-                (current.nutrition, .nutrition)
+                (current.nutrition, .nutrition),
+                (current.bloodPressure, .bloodPressure)
             ]
             for (databaseID, kind) in pairs {
                 try await client.validateDatabase(databaseID: databaseID)

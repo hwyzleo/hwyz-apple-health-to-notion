@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v0.4 |
+| 文档版本 | v0.5 |
 | 状态 | 待实现 |
-| 对应需求 | `SPEC_REQUIREMENTS.md` v0.4（已确认） |
+| 对应需求 | `SPEC_REQUIREMENTS.md` v0.5（已确认） |
 
 ## 1. 技术选型
 
@@ -48,7 +48,7 @@ Sync
 
 ## 4. Notion 数据模型
 
-五个数据库 ID 组成 `NotionDatabaseIDs`。`nutrition` 字段为新增，旧配置解码时缺省为空字符串，下次连接时自动补建；其余四个字段必填。所有记录包含需求 SPEC 中的通用字段，另有内部字段：
+六个数据库 ID 组成 `NotionDatabaseIDs`。`nutrition` 与 `bloodPressure` 为后加字段，旧配置解码时缺省为空字符串，下次连接时自动补建；其余四个字段必填。所有记录包含需求 SPEC 中的通用字段，另有内部字段：
 
 - `Content Hash` 与 `Synced At` 不再写入 Notion；内容哈希保存在本地同步状态，用于跳过未变化记录。列名统一为中文：名称、同步键、来源、同步状态、UUID、日期、步数、距离、活动能量、锻炼时长、静息心率、HRV、血氧、血氧最低、血氧最高、呼吸频率、静息能量、总消耗、入睡时间、醒来时间、睡眠时长、深睡、核心睡眠、REM、清醒、卧床、训练类型、开始时间、结束时间、时长、测量类型、数值、单位、测量时间、饮水、膳食能量、蛋白质、碳水、脂肪。
 - 本地 Hash 与待写入 Hash 相同时跳过更新，计数为 `unchanged`。
@@ -71,6 +71,7 @@ Sync
 ```text
 daily:v1:yyyy-MM-dd
 nutrition:v1:yyyy-MM-dd
+bp:v1:{HealthKit UUID}
 sleep:v2:yyyy-MM-dd
 workout:v1:{HealthKit UUID}
 weight:v1:{HealthKit UUID}
@@ -129,6 +130,14 @@ bodyFat:v1:{HealthKit UUID}
 - Notion 成功后同时推进本次涉及的各指标 Anchor 和样本日期索引。
 
 自然日使用同步时的 `Calendar.current`。时区或夏令时变化后的全量重算通过“重新扫描”完成，避免同一日期生成不同键。
+
+### 6.3.1 血压
+
+- 血压使用 `HKCorrelationQuery` 查询 `HKCorrelationType.bloodPressure`，从每个相关性中取收缩压与舒张压两个 `HKQuantitySample`，单位 mmHg。
+- 授权时同时申请相关性类型和两个分量类型。
+- 相关性查询无锚点版本，因此每次按范围全量重读；Upsert 由内容哈希跳过未变化记录。
+- 删除检测：以本地已成功同步的 `bp:` 同步键与本次结果做差集，仅标记消失的键；本地状态被清除后无法回溯历史删除。
+- 写入独立数据库 `Health Blood Pressure`，列：UUID、收缩压、舒张压、测量时间。
 
 ### 6.4 原始身体测量与适配扩展
 

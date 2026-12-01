@@ -43,6 +43,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     case restingHeartRate
     case bloodOxygen
     case respiratoryRate
+    case bloodPressure
     case weight
     case bodyFat
     case bmi
@@ -73,6 +74,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .restingHeartRate: "静息心率"
         case .bloodOxygen: "血氧"
         case .respiratoryRate: "呼吸频率"
+        case .bloodPressure: "血压"
         case .weight: "体重"
         case .bodyFat: "体脂率"
         case .bmi: "BMI"
@@ -99,6 +101,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .restingHeartRate: "每日平均 · bpm"
         case .bloodOxygen: "每日平均、最低、最高 · %"
         case .respiratoryRate: "每日平均 · 次/分钟"
+        case .bloodPressure: "每次测量一条 · mmHg"
         case .weight: "每条测量记录 · kg"
         case .bodyFat: "每条测量记录 · %"
         case .bmi: "每条测量记录 · kg/m²"
@@ -118,7 +121,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .steps, .distance, .activeEnergy, .exerciseTime, .basalEnergy, .totalEnergyBurned: .activity
         case .water, .dietaryEnergy, .protein, .carbohydrates, .fat: .nutrition
         case .sleep, .heartRateVariability: .sleepRecovery
-        case .restingHeartRate, .bloodOxygen, .respiratoryRate: .vitals
+        case .restingHeartRate, .bloodOxygen, .respiratoryRate, .bloodPressure: .vitals
         case .weight, .bodyFat, .bmi: .bodyMeasurements
         case .workouts: .workout
         }
@@ -130,7 +133,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
              .heartRateVariability, .restingHeartRate, .bloodOxygen, .respiratoryRate,
              .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
              .basalEnergy, .totalEnergyBurned: true
-        case .sleep, .workouts, .weight, .bodyFat, .bmi: false
+        case .sleep, .workouts, .weight, .bodyFat, .bmi, .bloodPressure: false
         }
     }
 
@@ -159,6 +162,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .restingHeartRate: "静息心率"
         case .bloodOxygen: "血氧"
         case .respiratoryRate: "呼吸频率"
+        case .bloodPressure: "血压"
         case .basalEnergy: "静息能量"
         case .totalEnergyBurned: "总消耗"
         case .water: "饮水"
@@ -166,7 +170,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .protein: "蛋白质"
         case .carbohydrates: "碳水"
         case .fat: "脂肪"
-        case .sleep, .workouts, .weight, .bodyFat, .bmi: nil
+        case .sleep, .workouts, .weight, .bodyFat, .bmi, .bloodPressure: nil
         }
     }
 
@@ -183,6 +187,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .weight: "weight:"
         case .bodyFat: "bodyFat:"
         case .bmi: "bmi:"
+        case .bloodPressure: "bp:"
         }
     }
 
@@ -202,6 +207,7 @@ enum NotionDatabaseKind: Hashable, Sendable {
     case workout
     case weight
     case nutrition
+    case bloodPressure
 }
 
 struct NotionDatabaseIDs: Codable, Equatable, Sendable {
@@ -209,15 +215,24 @@ struct NotionDatabaseIDs: Codable, Equatable, Sendable {
     var sleep: String
     var workouts: String
     var bodyMeasurements: String
-    /// 旧版本不含此字段，解码时缺省为空字符串，下次连接时自动补建。
+    /// 旧版本不含这两个字段，解码时缺省为空字符串，下次连接时自动补建。
     var nutrition: String
+    var bloodPressure: String
 
-    init(daily: String, sleep: String, workouts: String, bodyMeasurements: String, nutrition: String = "") {
+    init(
+        daily: String,
+        sleep: String,
+        workouts: String,
+        bodyMeasurements: String,
+        nutrition: String = "",
+        bloodPressure: String = ""
+    ) {
         self.daily = daily
         self.sleep = sleep
         self.workouts = workouts
         self.bodyMeasurements = bodyMeasurements
         self.nutrition = nutrition
+        self.bloodPressure = bloodPressure
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -226,6 +241,7 @@ struct NotionDatabaseIDs: Codable, Equatable, Sendable {
         case workouts
         case bodyMeasurements
         case nutrition
+        case bloodPressure
     }
 
     init(from decoder: Decoder) throws {
@@ -235,6 +251,7 @@ struct NotionDatabaseIDs: Codable, Equatable, Sendable {
         workouts = try container.decode(String.self, forKey: .workouts)
         bodyMeasurements = try container.decode(String.self, forKey: .bodyMeasurements)
         nutrition = try container.decodeIfPresent(String.self, forKey: .nutrition) ?? ""
+        bloodPressure = try container.decodeIfPresent(String.self, forKey: .bloodPressure) ?? ""
     }
 
     func id(for kind: NotionDatabaseKind) -> String {
@@ -244,6 +261,7 @@ struct NotionDatabaseIDs: Codable, Equatable, Sendable {
         case .workout: workouts
         case .weight: bodyMeasurements
         case .nutrition: nutrition
+        case .bloodPressure: bloodPressure
         }
     }
 }

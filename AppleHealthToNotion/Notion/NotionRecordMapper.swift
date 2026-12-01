@@ -69,6 +69,13 @@ enum NotionRecordMapper {
                 "单位": select(kind.unit),
                 "测量时间": date(measuredAt)
             ]) { current, _ in current }
+        case .bloodPressure(let uuid, let systolic, let diastolic, let measuredAt):
+            properties.merge([
+                NotionPropertyName.uuid: richText(uuid),
+                "收缩压": number(systolic),
+                "舒张压": number(diastolic),
+                "测量时间": date(measuredAt)
+            ]) { current, _ in current }
         }
         return properties
     }
@@ -90,6 +97,8 @@ enum NotionRecordMapper {
         case .workout(_, let type, let start, _, _, _, _): "\(type) · \(iso(start))"
         case .bodyMeasurement(_, let kind, let measuredAt, let value):
             "\(kind.notionLabel) · \(String(format: kind.formattedValue, value)) · \(iso(measuredAt))"
+        case .bloodPressure(_, let systolic, let diastolic, let measuredAt):
+            "血压 · " + "\(Int(systolic.rounded()))" + "/" + "\(Int(diastolic.rounded()))" + " mmHg · " + iso(measuredAt)
         }
     }
 

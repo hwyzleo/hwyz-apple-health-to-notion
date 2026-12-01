@@ -18,6 +18,7 @@ enum NotionDatabaseSchema {
         case .workout: "Health Workouts"
         case .weight: "Health Body Measurements"
         case .nutrition: "Health Nutrition"
+        case .bloodPressure: "Health Blood Pressure"
         }
     }
 
@@ -92,6 +93,13 @@ enum NotionDatabaseSchema {
                     ])])
                 ], "数值单位：kg、% 或 kg/m²"),
                 "测量时间": property(dateBody, "测量时间")
+            ]) { current, _ in current }
+        case .bloodPressure:
+            properties.merge([
+                NotionPropertyName.uuid: property(richTextBody, "HealthKit 样本标识，用于幂等同步"),
+                "收缩压": property(numberBody, "收缩压，单位 mmHg"),
+                "舒张压": property(numberBody, "舒张压，单位 mmHg"),
+                "测量时间": property(dateBody, "血压测量时间")
             ]) { current, _ in current }
         case .nutrition:
             properties.merge([
@@ -169,6 +177,8 @@ enum NotionDatabaseSchema {
                 ("Carbohydrates", "碳水"),
                 ("Fat", "脂肪")
             ]
+        case .bloodPressure:
+            break
         }
         return renames.filter { $0.0 != $0.1 }
     }
