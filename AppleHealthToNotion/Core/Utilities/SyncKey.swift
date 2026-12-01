@@ -2,6 +2,7 @@ import Foundation
 
 enum SyncKey {
     static func daily(day: String) -> String { "daily:v1:\(day)" }
+    static func nutrition(day: String) -> String { "nutrition:v1:\(day)" }
     static func sleep(day: String) -> String { "sleep:v2:\(day)" }
     static func workout(uuid: UUID) -> String { "workout:v1:\(uuid.uuidString)" }
     static func weight(uuid: UUID) -> String { "weight:v1:\(uuid.uuidString)" }
@@ -21,7 +22,9 @@ enum SyncKey {
         case .weight: weight(uuid: uuid)
         case .bodyFat: bodyFat(uuid: uuid)
         case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
-             .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate:
+             .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
+             .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
+             .basalEnergy, .totalEnergyBurned:
             nil
         }
     }
@@ -31,6 +34,7 @@ enum SyncKey {
         if key.hasPrefix(HealthDataType.sleep.syncKeyPrefix) { return .sleep }
         if key.hasPrefix(HealthDataType.workouts.syncKeyPrefix) { return .workout }
         if key.hasPrefix(HealthDataType.steps.syncKeyPrefix) { return .daily }
+        if key.hasPrefix(HealthDataType.water.syncKeyPrefix) { return .nutrition }
         return .weight
     }
 }

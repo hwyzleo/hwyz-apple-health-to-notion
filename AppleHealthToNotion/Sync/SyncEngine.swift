@@ -191,10 +191,7 @@ struct SyncEngine {
                         detail = "0 晚"
                     }
                 } else if group.contains(where: \.isDaily) {
-                    let days = changes.records.compactMap { record -> String? in
-                        guard case .daily(let day, _) = record.payload else { return nil }
-                        return day
-                    }.sorted()
+                    let days = changes.records.compactMap(Self.dayKey).sorted()
                     if let first = days.first, let last = days.last {
                         detail = "\(days.count) 天（\(first) ~ \(last)）"
                     } else {
@@ -293,6 +290,14 @@ struct SyncEngine {
 
     private func groupLabel(_ group: Set<HealthDataType>) -> String {
         group.map(\.displayName).sorted().joined(separator: "、")
+    }
+
+    /// 每日类记录的日期键，用于同步结果中的“N 天”摘要。
+    private static func dayKey(_ record: HealthRecord) -> String? {
+        switch record.payload {
+        case .daily(let day, _), .nutrition(let day, _): return day
+        default: return nil
+        }
     }
 
     private static func isCancellation(_ error: Error) -> Bool {

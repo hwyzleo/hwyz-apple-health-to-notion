@@ -68,6 +68,7 @@ enum BodyMeasurementKind: String, Codable, Equatable, Sendable {
 
 enum HealthRecordPayload: Equatable, Sendable {
     case daily(day: String, values: [DailyMetricValue])
+    case nutrition(day: String, values: [DailyMetricValue])
     case sleepSession(
         day: String,
         bedtime: Date,
@@ -99,6 +100,7 @@ struct HealthRecord: Equatable, Sendable {
     var databaseKind: NotionDatabaseKind {
         switch payload {
         case .daily: .daily
+        case .nutrition: .nutrition
         case .sleepSession: .sleep
         case .workout: .workout
         case .bodyMeasurement: .weight

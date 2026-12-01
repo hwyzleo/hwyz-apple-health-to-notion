@@ -44,7 +44,7 @@ actor FakeNotion: NotionGateway {
     }
 
     func initializeDatabases(parentPageID: String) async throws -> NotionDatabaseIDs {
-        NotionDatabaseIDs(daily: "db-daily", sleep: "db-sleep", workouts: "db-workouts", bodyMeasurements: "db-weight")
+        NotionDatabaseIDs(daily: "db-daily", sleep: "db-sleep", workouts: "db-workouts", bodyMeasurements: "db-weight", nutrition: "db-nutrition")
     }
 
     func pages(databaseID: String, syncKey: String) async throws -> [NotionPage] {
@@ -85,6 +85,10 @@ actor FakeNotion: NotionGateway {
     }
 
     func pageCount() -> Int { pages.count }
+
+    func databaseID(for syncKey: String) -> String? {
+        pages.first(where: { $0.syncKey == syncKey })?.databaseID
+    }
 
     func storedPage(syncKey: String) -> (hash: String?, status: String)? {
         guard let page = pages.first(where: { $0.syncKey == syncKey }) else { return nil }
@@ -166,8 +170,33 @@ enum TestFixtures {
         daily: "db-daily",
         sleep: "db-sleep",
         workouts: "db-workouts",
-        bodyMeasurements: "db-weight"
+        bodyMeasurements: "db-weight",
+        nutrition: "db-nutrition"
     )
+
+    static func nutrition(
+        day: String = "2026-01-01",
+        water: Double? = 1.65,
+        energy: Double? = 1_850,
+        protein: Double? = 96.4,
+        carbohydrates: Double? = 210.2,
+        fat: Double? = 58.7
+    ) -> HealthRecord {
+        HealthRecord(
+            syncKey: SyncKey.nutrition(day: day),
+            source: "Apple 健康",
+            payload: .nutrition(
+                day: day,
+                values: [
+                    DailyMetricValue(type: .water, value: water),
+                    DailyMetricValue(type: .dietaryEnergy, value: energy),
+                    DailyMetricValue(type: .protein, value: protein),
+                    DailyMetricValue(type: .carbohydrates, value: carbohydrates),
+                    DailyMetricValue(type: .fat, value: fat)
+                ]
+            )
+        )
+    }
 
     static func daily(
         day: String = "2026-01-01",

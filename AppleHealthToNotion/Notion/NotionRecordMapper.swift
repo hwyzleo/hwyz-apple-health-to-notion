@@ -32,7 +32,7 @@ enum NotionRecordMapper {
         ]
 
         switch record.payload {
-        case .daily(let day, let values):
+        case .daily(let day, let values), .nutrition(let day, let values):
             properties["Date"] = date(day)
             // 未选择的指标不会出现在 values 中，因此不会被写入 null 覆盖历史值。
             for item in values {
@@ -74,13 +74,17 @@ enum NotionRecordMapper {
     }
 
     private static func isActive(_ record: HealthRecord) -> Bool {
-        guard case .daily(_, let values) = record.payload else { return true }
-        return values.contains { $0.value != nil }
+        switch record.payload {
+        case .daily(_, let values), .nutrition(_, let values):
+            return values.contains { $0.value != nil }
+        default:
+            return true
+        }
     }
 
     private static func name(for record: HealthRecord) -> String {
         switch record.payload {
-        case .daily(let day, _): day
+        case .daily(let day, _), .nutrition(let day, _): day
         case .sleepSession(let day, _, _, let asleep, _, _, _, _, _):
             "Sleep · \(day) · \(Self.durationText(asleep))"
         case .workout(_, let type, let start, _, _, _, _): "\(type) · \(iso(start))"

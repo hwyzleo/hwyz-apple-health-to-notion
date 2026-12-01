@@ -216,7 +216,7 @@ struct SettingsView: View {
         } header: {
             Text("Notion 父页面")
         } footer: {
-            Text("列表来自已共享给该集成的页面。首次选择后会在父页面下自动创建 4 个数据库。")
+            Text("列表来自已共享给该集成的页面。首次选择后会在父页面下自动创建 5 个数据库。")
         }
     }
 

@@ -16,6 +16,10 @@ struct DailyMetricDefinition {
     let unit: HKUnit
     let aggregation: DailyAggregation
     let components: [DailyMetricValue.Component]
+    /// 需要一并累加的其他样本类型，例如总消耗 = 活动能量 + 静息能量。
+    var additionalIdentifiers: [HKQuantityTypeIdentifier] = []
+
+    var allIdentifiers: [HKQuantityTypeIdentifier] { [identifier] + additionalIdentifiers }
 
     var quantityType: HKQuantityType? {
         HKQuantityType.quantityType(forIdentifier: identifier)
@@ -122,6 +126,42 @@ enum HealthMetricCatalog {
                 type: type, identifier: .respiratoryRate, unit: heartRateUnit,
                 aggregation: .discrete, components: [.value]
             )
+        case .basalEnergy:
+            DailyMetricDefinition(
+                type: type, identifier: .basalEnergyBurned, unit: .kilocalorie(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .totalEnergyBurned:
+            DailyMetricDefinition(
+                type: type, identifier: .activeEnergyBurned, unit: .kilocalorie(),
+                aggregation: .cumulative, components: [.value],
+                additionalIdentifiers: [.basalEnergyBurned]
+            )
+        case .water:
+            DailyMetricDefinition(
+                type: type, identifier: .dietaryWater, unit: .liter(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .dietaryEnergy:
+            DailyMetricDefinition(
+                type: type, identifier: .dietaryEnergyConsumed, unit: .kilocalorie(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .protein:
+            DailyMetricDefinition(
+                type: type, identifier: .dietaryProtein, unit: .gram(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .carbohydrates:
+            DailyMetricDefinition(
+                type: type, identifier: .dietaryCarbohydrates, unit: .gram(),
+                aggregation: .cumulative, components: [.value]
+            )
+        case .fat:
+            DailyMetricDefinition(
+                type: type, identifier: .dietaryFatTotal, unit: .gram(),
+                aggregation: .cumulative, components: [.value]
+            )
         case .sleep, .workouts, .weight, .bodyFat:
             nil
         }
@@ -144,17 +184,25 @@ enum HealthMetricCatalog {
 
     static var heartRateUnit: HKUnit { HKUnit.count().unitDivided(by: .minute()) }
 
-    static func objectType(for type: HealthDataType) -> HKObjectType? {
+    /// 某个可选指标需要读取的全部 HealthKit 类型，用于授权申请。
+    static func objectTypes(for type: HealthDataType) -> [HKObjectType] {
         if let definition = dailyDefinition(for: type) {
-            return definition.quantityType
+            return definition.allIdentifiers.compactMap { HKQuantityType.quantityType(forIdentifier: $0) }
         }
         if let definition = bodyMeasurementDefinition(for: type) {
-            return definition.quantityType
+            return [definition.quantityType].compactMap { $0 }
         }
         switch type {
-        case .sleep: return HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)
-        case .workouts: return HKWorkoutType.workoutType()
-        default: return nil
+        case .sleep:
+            return [HKCategoryType.categoryType(forIdentifier: .sleepAnalysis)].compactMap { $0 }
+        case .workouts:
+            return [HKWorkoutType.workoutType()]
+        default:
+            return []
         }
+    }
+
+    static func objectType(for type: HealthDataType) -> HKObjectType? {
+        objectTypes(for: type).first
     }
 }

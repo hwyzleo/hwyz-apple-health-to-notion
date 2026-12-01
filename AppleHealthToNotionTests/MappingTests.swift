@@ -134,11 +134,13 @@ final class MappingTests: XCTestCase {
             .daily: [
                 "Name", "Sync Key", "Source", "Sync Status", "Date", "Steps", "Distance",
                 "Active Energy", "Exercise Time", "Resting Heart Rate", "HRV", "Blood Oxygen",
-                "Blood Oxygen Min", "Blood Oxygen Max", "Respiratory Rate"
+                "Blood Oxygen Min", "Blood Oxygen Max", "Respiratory Rate",
+                "Basal Energy", "Total Energy Burned"
             ],
             .sleep: ["Date", "Bedtime", "Wake Time", "Sleep Duration", "Deep Sleep", "Core Sleep", "REM Sleep", "Awake", "In Bed"],
             .workout: ["Workout Type", "Duration", "Distance"],
-            .weight: ["Measurement Type", "Value", "Unit", "Recorded At"]
+            .weight: ["Measurement Type", "Value", "Unit", "Recorded At"],
+            .nutrition: ["Name", "Sync Key", "Source", "Sync Status", "Date", "Water", "Dietary Energy", "Protein", "Carbohydrates", "Fat"]
         ]
         for (kind, keys) in expected {
             let actual = Set(NotionDatabaseSchema.properties(for: kind).keys)
@@ -238,6 +240,60 @@ final class MappingTests: XCTestCase {
 
         let restingHeartRate = try XCTUnwrap(HealthMetricCatalog.dailyDefinition(for: .restingHeartRate))
         XCTAssertEqual(restingHeartRate.convert(64.6), 64.6, accuracy: 0.0001, "心率不得取整为整数步数逻辑")
+    }
+
+    func testNutritionRecordMapsToNutritionDatabase() {
+        let record = TestFixtures.nutrition()
+        let properties = NotionRecordMapper.properties(for: record)
+        XCTAssertEqual(record.databaseKind, .nutrition)
+        XCTAssertEqual(record.syncKey, "nutrition:v1:2026-01-01")
+        XCTAssertEqual(properties["Water"]?["number"], .number(1.65))
+        XCTAssertEqual(properties["Dietary Energy"]?["number"], .number(1_850))
+        XCTAssertEqual(properties["Protein"]?["number"], .number(96.4))
+        XCTAssertEqual(properties["Carbohydrates"]?["number"], .number(210.2))
+        XCTAssertEqual(properties["Fat"]?["number"], .number(58.7))
+        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Active")
+        XCTAssertNil(properties["Steps"], "营养记录不得混入每日活动字段")
+    }
+
+    func testNutritionRecordWithoutSamplesIsDeleted() {
+        let record = TestFixtures.nutrition(water: nil, energy: nil, protein: nil, carbohydrates: nil, fat: nil)
+        let properties = NotionRecordMapper.properties(for: record)
+        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Deleted")
+        XCTAssertEqual(properties["Water"]?["number"], .null)
+    }
+
+    func testTotalEnergyReadsActiveAndBasalSamples() throws {
+        let definition = try XCTUnwrap(HealthMetricCatalog.dailyDefinition(for: .totalEnergyBurned))
+        XCTAssertEqual(definition.allIdentifiers.count, 2)
+        XCTAssertTrue(definition.allIdentifiers.contains(.activeEnergyBurned))
+        XCTAssertTrue(definition.allIdentifiers.contains(.basalEnergyBurned))
+        XCTAssertEqual(definition.type.dailyDatabaseKind, .daily)
+
+        let water = try XCTUnwrap(HealthMetricCatalog.dailyDefinition(for: .water))
+        XCTAssertEqual(water.unit, .liter())
+        XCTAssertEqual(water.type.dailyDatabaseKind, .nutrition)
+    }
+
+    func testNutritionTypesAreDailyButUseSeparateDatabase() {
+        for type in [HealthDataType.water, .dietaryEnergy, .protein, .carbohydrates, .fat] {
+            XCTAssertTrue(type.isDaily)
+            XCTAssertEqual(type.dailyDatabaseKind, .nutrition)
+            XCTAssertTrue(type.syncKeyPrefix == "nutrition:")
+        }
+        for type in [HealthDataType.basalEnergy, .totalEnergyBurned] {
+            XCTAssertTrue(type.isDaily)
+            XCTAssertEqual(type.dailyDatabaseKind, .daily)
+        }
+    }
+
+    func testDatabaseIDsDecodeWithoutNutritionField() throws {
+        let json = """
+        {"daily":"d","sleep":"s","workouts":"w","bodyMeasurements":"b"}
+        """
+        let ids = try JSONDecoder().decode(NotionDatabaseIDs.self, from: Data(json.utf8))
+        XCTAssertEqual(ids.nutrition, "", "旧配置缺 nutrition 时应解码为空，下次连接时补建")
+        XCTAssertEqual(ids.daily, "d")
     }
 
     func testSyncRunRoundTrip() throws {

@@ -2,6 +2,7 @@ import Foundation
 
 enum HealthDataCategory: String, CaseIterable, Identifiable, Sendable {
     case activity
+    case nutrition
     case sleepRecovery
     case vitals
     case bodyMeasurements
@@ -12,6 +13,7 @@ enum HealthDataCategory: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .activity: "每日活动"
+        case .nutrition: "饮食营养"
         case .sleepRecovery: "睡眠与恢复"
         case .vitals: "生命体征"
         case .bodyMeasurements: "身体测量"
@@ -22,10 +24,11 @@ enum HealthDataCategory: String, CaseIterable, Identifiable, Sendable {
     var order: Int {
         switch self {
         case .activity: 0
-        case .sleepRecovery: 1
-        case .vitals: 2
-        case .bodyMeasurements: 3
-        case .workout: 4
+        case .nutrition: 1
+        case .sleepRecovery: 2
+        case .vitals: 3
+        case .bodyMeasurements: 4
+        case .workout: 5
         }
     }
 }
@@ -43,6 +46,13 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     case weight
     case bodyFat
     case workouts
+    case water
+    case dietaryEnergy
+    case protein
+    case carbohydrates
+    case fat
+    case basalEnergy
+    case totalEnergyBurned
 
     var id: String { rawValue }
 
@@ -65,6 +75,13 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .weight: "体重"
         case .bodyFat: "体脂率"
         case .workouts: "体能训练"
+        case .water: "饮水"
+        case .dietaryEnergy: "膳食能量"
+        case .protein: "蛋白质"
+        case .carbohydrates: "碳水化合物"
+        case .fat: "脂肪"
+        case .basalEnergy: "静息能量"
+        case .totalEnergyBurned: "总消耗能量"
         }
     }
 
@@ -83,12 +100,20 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .weight: "每条测量记录 · kg"
         case .bodyFat: "每条测量记录 · %"
         case .workouts: "每次训练一条记录"
+        case .water: "每天汇总 · L"
+        case .dietaryEnergy: "每天汇总 · kcal"
+        case .protein: "每天汇总 · g"
+        case .carbohydrates: "每天汇总 · g"
+        case .fat: "每天汇总 · g"
+        case .basalEnergy: "每日静息消耗 · kcal"
+        case .totalEnergyBurned: "活动 + 静息 · kcal"
         }
     }
 
     var category: HealthDataCategory {
         switch self {
-        case .steps, .distance, .activeEnergy, .exerciseTime: .activity
+        case .steps, .distance, .activeEnergy, .exerciseTime, .basalEnergy, .totalEnergyBurned: .activity
+        case .water, .dietaryEnergy, .protein, .carbohydrates, .fat: .nutrition
         case .sleep, .heartRateVariability: .sleepRecovery
         case .restingHeartRate, .bloodOxygen, .respiratoryRate: .vitals
         case .weight, .bodyFat: .bodyMeasurements
@@ -99,9 +124,18 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     var isDaily: Bool {
         switch self {
         case .steps, .distance, .activeEnergy, .exerciseTime,
-             .heartRateVariability, .restingHeartRate, .bloodOxygen, .respiratoryRate: true
+             .heartRateVariability, .restingHeartRate, .bloodOxygen, .respiratoryRate,
+             .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
+             .basalEnergy, .totalEnergyBurned: true
         case .sleep, .workouts, .weight, .bodyFat: false
         }
+    }
+
+    var isNutrition: Bool { category == .nutrition }
+
+    /// 每日指标归属的 Notion 数据库：饮食营养单独建库，其余合并到 Health Daily。
+    var dailyDatabaseKind: NotionDatabaseKind {
+        isNutrition ? .nutrition : .daily
     }
 
     var isBodyMeasurement: Bool {
@@ -122,6 +156,13 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .restingHeartRate: "Resting Heart Rate"
         case .bloodOxygen: "Blood Oxygen"
         case .respiratoryRate: "Respiratory Rate"
+        case .basalEnergy: "Basal Energy"
+        case .totalEnergyBurned: "Total Energy Burned"
+        case .water: "Water"
+        case .dietaryEnergy: "Dietary Energy"
+        case .protein: "Protein"
+        case .carbohydrates: "Carbohydrates"
+        case .fat: "Fat"
         case .sleep, .workouts, .weight, .bodyFat: nil
         }
     }
@@ -130,8 +171,10 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     var syncKeyPrefix: String {
         switch self {
         case .steps, .distance, .activeEnergy, .exerciseTime, .restingHeartRate,
-             .heartRateVariability, .bloodOxygen, .respiratoryRate:
+             .heartRateVariability, .bloodOxygen, .respiratoryRate,
+             .basalEnergy, .totalEnergyBurned:
             "daily:"
+        case .water, .dietaryEnergy, .protein, .carbohydrates, .fat: "nutrition:"
         case .sleep: "sleep:"
         case .workouts: "workout:"
         case .weight: "weight:"
@@ -149,11 +192,12 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-enum NotionDatabaseKind: Sendable {
+enum NotionDatabaseKind: Hashable, Sendable {
     case daily
     case sleep
     case workout
     case weight
+    case nutrition
 }
 
 struct NotionDatabaseIDs: Codable, Equatable, Sendable {
@@ -161,6 +205,33 @@ struct NotionDatabaseIDs: Codable, Equatable, Sendable {
     var sleep: String
     var workouts: String
     var bodyMeasurements: String
+    /// 旧版本不含此字段，解码时缺省为空字符串，下次连接时自动补建。
+    var nutrition: String
+
+    init(daily: String, sleep: String, workouts: String, bodyMeasurements: String, nutrition: String = "") {
+        self.daily = daily
+        self.sleep = sleep
+        self.workouts = workouts
+        self.bodyMeasurements = bodyMeasurements
+        self.nutrition = nutrition
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case daily
+        case sleep
+        case workouts
+        case bodyMeasurements
+        case nutrition
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        daily = try container.decode(String.self, forKey: .daily)
+        sleep = try container.decode(String.self, forKey: .sleep)
+        workouts = try container.decode(String.self, forKey: .workouts)
+        bodyMeasurements = try container.decode(String.self, forKey: .bodyMeasurements)
+        nutrition = try container.decodeIfPresent(String.self, forKey: .nutrition) ?? ""
+    }
 
     func id(for kind: NotionDatabaseKind) -> String {
         switch kind {
@@ -168,6 +239,7 @@ struct NotionDatabaseIDs: Codable, Equatable, Sendable {
         case .sleep: sleep
         case .workout: workouts
         case .weight: bodyMeasurements
+        case .nutrition: nutrition
         }
     }
 }

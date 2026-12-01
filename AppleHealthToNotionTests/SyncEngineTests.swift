@@ -194,6 +194,23 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertNil(result.warnings)
     }
 
+    func testNutritionRecordGoesToNutritionDatabase() async {
+        let notion = FakeNotion()
+        let stateStore = MemoryStateStore()
+        let record = TestFixtures.nutrition()
+        let provider = FakeProvider { _, _ in
+            HealthChangeSet(records: [record], dailySampleDays: [.water: ["sample-1": "2026-01-01"]])
+        }
+        let engine = SyncEngine(provider: provider, notion: notion, stateStore: stateStore, databases: TestFixtures.databases)
+
+        let result = await engine.sync(types: [.water], startDate: .now, forceFullScan: false)
+        XCTAssertEqual(result.created, 1)
+        XCTAssertEqual(result.failed, 0)
+        XCTAssertNil(result.warnings)
+        let databaseID = await notion.databaseID(for: record.syncKey)
+        XCTAssertEqual(databaseID, "db-nutrition")
+    }
+
     func testOneTypeFailureDoesNotBlockAnotherType() async throws {
         let notion = FakeNotion()
         let stateStore = MemoryStateStore()

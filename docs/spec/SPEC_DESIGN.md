@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v0.2 |
+| 文档版本 | v0.3 |
 | 状态 | 待实现 |
-| 对应需求 | `SPEC_REQUIREMENTS.md` v0.2（已确认） |
+| 对应需求 | `SPEC_REQUIREMENTS.md` v0.3（已确认） |
 
 ## 1. 技术选型
 
@@ -48,7 +48,7 @@ Sync
 
 ## 4. Notion 数据模型
 
-四个数据库 ID 组成 `NotionDatabaseIDs`。所有记录包含需求 SPEC 中的通用字段，另有内部字段：
+五个数据库 ID 组成 `NotionDatabaseIDs`。`nutrition` 字段为新增，旧配置解码时缺省为空字符串，下次连接时自动补建；其余四个字段必填。所有记录包含需求 SPEC 中的通用字段，另有内部字段：
 
 - `Content Hash` 与 `Synced At` 不再写入 Notion；内容哈希保存在本地同步状态，用于跳过未变化记录。
 - 本地 Hash 与待写入 Hash 相同时跳过更新，计数为 `unchanged`。
@@ -66,6 +66,7 @@ Sync
 
 ```text
 daily:v1:yyyy-MM-dd
+nutrition:v1:yyyy-MM-dd
 sleep:v2:yyyy-MM-dd
 workout:v1:{HealthKit UUID}
 weight:v1:{HealthKit UUID}
@@ -110,6 +111,10 @@ bodyFat:v1:{HealthKit UUID}
 
 各类型由适配器提供 HealthKit Quantity Type、HKUnit、统计选项和值转换，读取流程不在通用统计函数中硬编码具体指标。
 
+饮食营养（饮水、膳食能量、蛋白质、碳水、脂肪）也是每日累加，但写入独立的 `Health Nutrition` 数据库，同步键为 `nutrition:v1:{day}`，避免 `Health Daily` 字段持续膨胀。提供器按 `HealthDataType.dailyDatabaseKind` 将其按数据库分组，同一天可能产生一条 daily 记录和一条 nutrition 记录。
+
+单个指标可累加多个 HealthKit 样本类型：`总消耗能量` 同时查询活动能量与静息能量，将各分量相加后再换算单位。授权阶段同样展开全部样本类型。
+
 原有活动指标分别维护 Anchor 及 `样本 UUID -> 自然日` 索引：
 
 - 新增样本将其自然日加入待重算集合。
@@ -126,6 +131,7 @@ bodyFat:v1:{HealthKit UUID}
 - 体重和体脂率共用 `HKAnchoredObjectQuery`、通用身体测量 Payload 和 `Health Body Measurements` 数据库。
 - 适配器定义样本类型、单位转换、测量类型名称、同步键前缀及 Notion 映射元数据。
 - 新增普通每日指标或身体测量指标时，只增加注册定义及相应测试；特殊类型（例如睡眠）仍可有独立聚合器，不重写已有同步逻辑。
+- 每日指标可以标记为写入 `Health Daily` 或 `Health Nutrition`，由 `dailyDatabaseKind` 决定；新增营养类指标不需要修改同步器。
 - `HealthDataType.defaultSelection` 显式列出推荐默认的原有 7 项，不能以 `allCases` 作为默认选择。
 - 已持久化的选择集合保持原样，新版本增加的 case 不自动开启。
 
@@ -185,7 +191,7 @@ HealthKit Anchor 不与 Notion 处于同一事务，因此采用“先写远端�
 
 1. Notion Token：保存后调用 `/users/me` 识别凭据类型（内部连接或个人访问令牌）、集成名称和工作区，写入钥匙串并加载可访问页面。
 2. 父页面：调用 `POST /search` 列出可访问页面供选择；保留手动填写链接或 ID 的入口。Notion 搜索索引存在延迟且不能作为完整清单，因此手动入口是必要兜底。
-3. 选择父页面或手动确认后验证连接、创建或复用 4 个数据库，并保存页面标题。
+3. 选择父页面或手动确认后验证连接、创建或复用 5 个数据库，并保存页面标题。
 4. “健康数据”入口显示已选数量，进入独立选择页面。
 5. 独立选择页使用分类 List、名称搜索、全部/仅看已选分段过滤；每行显示开关、同步粒度与单位，底部提供“申请健康读取权限”。
 6. 选择即时持久化，不自动扩大老用户已有选择。

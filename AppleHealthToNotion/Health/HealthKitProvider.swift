@@ -59,7 +59,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
 
     func requestAuthorization(for types: Set<HealthDataType>) async throws {
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthProviderError.unavailable }
-        let readTypes = Set(types.compactMap(HealthMetricCatalog.objectType(for:)))
+        let readTypes = Set(types.flatMap(HealthMetricCatalog.objectTypes(for:)))
         guard !readTypes.isEmpty else { return }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             store.requestAuthorization(toShare: [], read: readTypes) { success, error in
@@ -175,7 +175,9 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
                 )
             )
         case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
-             .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate:
+             .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
+             .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
+             .basalEnergy, .totalEnergyBurned:
             return nil
         }
     }
@@ -245,22 +247,27 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
 
         for type in types {
             await progress("读取\(type.displayName)…")
-            guard let definition = HealthMetricCatalog.dailyDefinition(for: type),
-                  let quantityType = definition.quantityType else {
+            guard let definition = HealthMetricCatalog.dailyDefinition(for: type) else {
                 throw HealthProviderError.unsupportedType(type)
             }
-            let response = try await anchoredSamples(sampleType: quantityType, anchor: nil, startDate: startDate)
-
             var typeIndex: [String: String] = [:]
-            for sample in response.added {
-                // 离散指标（例如静息心率）以样本开始时间归属自然日。
-                let day = LocalDay.key(for: sample.startDate, calendar: calendar)
-                typeIndex[sample.uuid.uuidString] = day
-                affectedDays.insert(day)
+            // 一个指标可能累加多个样本类型，例如总消耗 = 活动能量 + 静息能量。
+            for identifier in definition.allIdentifiers {
+                guard let quantityType = HKQuantityType.quantityType(forIdentifier: identifier) else {
+                    throw HealthProviderError.missingQuantityType
+                }
+                let response = try await anchoredSamples(sampleType: quantityType, anchor: nil, startDate: startDate)
+                for sample in response.added {
+                    // 离散指标（例如静息心率）以样本开始时间归属自然日。
+                    let day = LocalDay.key(for: sample.startDate, calendar: calendar)
+                    typeIndex[sample.uuid.uuidString] = day
+                    affectedDays.insert(day)
+                }
             }
             indexes[type] = typeIndex
         }
 
+        let dayGroups = Dictionary(grouping: types) { $0.dailyDatabaseKind }
         var records: [HealthRecord] = []
         let sortedDays = affectedDays.sorted()
         for (index, day) in sortedDays.enumerated() {
@@ -268,20 +275,25 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
             guard let dayStart = LocalDay.start(of: day, calendar: calendar),
                   let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { continue }
 
-            var values: [DailyMetricValue] = []
-            for type in types {
-                guard let definition = HealthMetricCatalog.dailyDefinition(for: type) else { continue }
-                let entries = try await dailyValues(definition: definition, start: dayStart, end: dayEnd)
-                values.append(contentsOf: entries)
-            }
-
-            records.append(
-                HealthRecord(
-                    syncKey: SyncKey.daily(day: day),
-                    source: "Apple 健康",
-                    payload: .daily(day: day, values: values)
+            for kind in [NotionDatabaseKind.daily, .nutrition] {
+                guard let kindTypes = dayGroups[kind], !kindTypes.isEmpty else { continue }
+                var values: [DailyMetricValue] = []
+                for type in HealthDataType.allCases where kindTypes.contains(type) {
+                    guard let definition = HealthMetricCatalog.dailyDefinition(for: type) else { continue }
+                    let entries = try await dailyValues(definition: definition, start: dayStart, end: dayEnd)
+                    values.append(contentsOf: entries)
+                }
+                let isNutrition = kind == .nutrition
+                records.append(
+                    HealthRecord(
+                        syncKey: isNutrition ? SyncKey.nutrition(day: day) : SyncKey.daily(day: day),
+                        source: "Apple 健康",
+                        payload: isNutrition
+                            ? .nutrition(day: day, values: values)
+                            : .daily(day: day, values: values)
+                    )
                 )
-            )
+            }
         }
 
         return HealthChangeSet(records: records, dailySampleDays: indexes)
@@ -292,21 +304,26 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
         start: Date,
         end: Date
     ) async throws -> [DailyMetricValue] {
-        guard let quantityType = definition.quantityType else {
-            throw HealthProviderError.unsupportedType(definition.type)
-        }
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [.strictStartDate])
-        let statistics = try await statistics(
-            quantityType: quantityType,
-            predicate: predicate,
-            options: definition.statisticsOptions,
-            label: "\(definition.type.displayName)统计"
-        )
+        var statisticsList: [HKStatistics] = []
+        for identifier in definition.allIdentifiers {
+            guard let quantityType = HKQuantityType.quantityType(forIdentifier: identifier) else {
+                throw HealthProviderError.unsupportedType(definition.type)
+            }
+            let statistics = try await statistics(
+                quantityType: quantityType,
+                predicate: predicate,
+                options: definition.statisticsOptions,
+                label: "\(definition.type.displayName)统计"
+            )
+            if let statistics { statisticsList.append(statistics) }
+        }
 
         return definition.components.map { component in
-            let quantity = statistics.flatMap { definition.quantity(from: $0, component: component) }
-            let raw = quantity.map { $0.doubleValue(for: definition.unit) }
-            let value = raw.map(definition.convert)
+            let rawValues = statisticsList.compactMap { statistic in
+                definition.quantity(from: statistic, component: component)?.doubleValue(for: definition.unit)
+            }
+            let value = rawValues.isEmpty ? nil : definition.convert(rawValues.reduce(0, +))
             return DailyMetricValue(type: definition.type, component: component, value: value)
         }
     }

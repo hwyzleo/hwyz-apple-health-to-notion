@@ -7,6 +7,7 @@ enum NotionDatabaseSchema {
         case .sleep: "Health Sleep"
         case .workout: "Health Workouts"
         case .weight: "Health Body Measurements"
+        case .nutrition: "Health Nutrition"
         }
     }
 
@@ -36,7 +37,9 @@ enum NotionDatabaseSchema {
                 "Blood Oxygen": property(numberBody, "血氧饱和度每日平均值，单位 %"),
                 "Blood Oxygen Min": property(numberBody, "血氧饱和度每日最低值，单位 %"),
                 "Blood Oxygen Max": property(numberBody, "血氧饱和度每日最高值，单位 %"),
-                "Respiratory Rate": property(numberBody, "呼吸频率每日平均值，单位 次/分钟")
+                "Respiratory Rate": property(numberBody, "呼吸频率每日平均值，单位 次/分钟"),
+                "Basal Energy": property(numberBody, "静息能量每日汇总，单位 kcal"),
+                "Total Energy Burned": property(numberBody, "总消耗能量，活动能量与静息能量之和，单位 kcal")
             ]) { current, _ in current }
         case .sleep:
             properties.merge([
@@ -77,6 +80,15 @@ enum NotionDatabaseSchema {
                     ])])
                 ], "数值单位：kg 或 %"),
                 "Recorded At": property(dateBody, "测量时间")
+            ]) { current, _ in current }
+        case .nutrition:
+            properties.merge([
+                "Date": property(dateBody, "统计的自然日"),
+                "Water": property(numberBody, "当日饮水量，单位 L"),
+                "Dietary Energy": property(numberBody, "当日膳食能量，单位 kcal"),
+                "Protein": property(numberBody, "当日蛋白质摄入，单位 g"),
+                "Carbohydrates": property(numberBody, "当日碳水化合物摄入，单位 g"),
+                "Fat": property(numberBody, "当日脂肪摄入，单位 g")
             ]) { current, _ in current }
         }
         return properties
