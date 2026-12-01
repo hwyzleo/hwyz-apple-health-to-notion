@@ -11,8 +11,8 @@ struct DailyMetricValue: Equatable, Sendable {
         var notionSuffix: String {
             switch self {
             case .value: ""
-            case .minimum: " Min"
-            case .maximum: " Max"
+            case .minimum: "最低"
+            case .maximum: "最高"
             }
         }
     }
@@ -36,18 +36,21 @@ struct DailyMetricValue: Equatable, Sendable {
 enum BodyMeasurementKind: String, Codable, Equatable, Sendable {
     case weight
     case bodyFat
+    case bmi
 
     var healthDataType: HealthDataType {
         switch self {
         case .weight: .weight
         case .bodyFat: .bodyFat
+        case .bmi: .bmi
         }
     }
 
     var notionLabel: String {
         switch self {
-        case .weight: "Weight"
-        case .bodyFat: "Body Fat"
+        case .weight: "体重"
+        case .bodyFat: "体脂率"
+        case .bmi: "BMI"
         }
     }
 
@@ -55,6 +58,7 @@ enum BodyMeasurementKind: String, Codable, Equatable, Sendable {
         switch self {
         case .weight: "kg"
         case .bodyFat: "%"
+        case .bmi: "kg/m²"
         }
     }
 
@@ -62,6 +66,7 @@ enum BodyMeasurementKind: String, Codable, Equatable, Sendable {
         switch self {
         case .weight: "%.2f kg"
         case .bodyFat: "%.1f %%"
+        case .bmi: "%.1f kg/m²"
         }
     }
 }

@@ -79,6 +79,7 @@ struct BodyMeasurementDefinition {
         switch kind {
         case .weight: raw
         case .bodyFat: HealthUnitConverter.percentValue(raw)
+        case .bmi: raw
         }
     }
 }
@@ -162,7 +163,7 @@ enum HealthMetricCatalog {
                 type: type, identifier: .dietaryFatTotal, unit: .gram(),
                 aggregation: .cumulative, components: [.value]
             )
-        case .sleep, .workouts, .weight, .bodyFat:
+        case .sleep, .workouts, .weight, .bodyFat, .bmi:
             nil
         }
     }
@@ -176,6 +177,10 @@ enum HealthMetricCatalog {
         case .bodyFat:
             BodyMeasurementDefinition(
                 type: type, kind: .bodyFat, identifier: .bodyFatPercentage, unit: .percent()
+            )
+        case .bmi:
+            BodyMeasurementDefinition(
+                type: type, kind: .bmi, identifier: .bodyMassIndex, unit: .count()
             )
         default:
             nil

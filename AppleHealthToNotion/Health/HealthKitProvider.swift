@@ -160,7 +160,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
                     distanceKM: workoutDistance(workout)
                 )
             )
-        case .weight, .bodyFat:
+        case .weight, .bodyFat, .bmi:
             guard let quantity = sample as? HKQuantitySample,
                   let definition = HealthMetricCatalog.bodyMeasurementDefinition(for: type),
                   let syncKey = SyncKey.bodyMeasurement(type: type, uuid: quantity.uuid) else { return nil }

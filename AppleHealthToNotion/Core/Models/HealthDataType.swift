@@ -45,6 +45,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     case respiratoryRate
     case weight
     case bodyFat
+    case bmi
     case workouts
     case water
     case dietaryEnergy
@@ -74,6 +75,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .respiratoryRate: "呼吸频率"
         case .weight: "体重"
         case .bodyFat: "体脂率"
+        case .bmi: "BMI"
         case .workouts: "体能训练"
         case .water: "饮水"
         case .dietaryEnergy: "膳食能量"
@@ -99,6 +101,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .respiratoryRate: "每日平均 · 次/分钟"
         case .weight: "每条测量记录 · kg"
         case .bodyFat: "每条测量记录 · %"
+        case .bmi: "每条测量记录 · kg/m²"
         case .workouts: "每次训练一条记录"
         case .water: "每天汇总 · L"
         case .dietaryEnergy: "每天汇总 · kcal"
@@ -116,7 +119,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .water, .dietaryEnergy, .protein, .carbohydrates, .fat: .nutrition
         case .sleep, .heartRateVariability: .sleepRecovery
         case .restingHeartRate, .bloodOxygen, .respiratoryRate: .vitals
-        case .weight, .bodyFat: .bodyMeasurements
+        case .weight, .bodyFat, .bmi: .bodyMeasurements
         case .workouts: .workout
         }
     }
@@ -127,7 +130,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
              .heartRateVariability, .restingHeartRate, .bloodOxygen, .respiratoryRate,
              .water, .dietaryEnergy, .protein, .carbohydrates, .fat,
              .basalEnergy, .totalEnergyBurned: true
-        case .sleep, .workouts, .weight, .bodyFat: false
+        case .sleep, .workouts, .weight, .bodyFat, .bmi: false
         }
     }
 
@@ -140,7 +143,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var isBodyMeasurement: Bool {
         switch self {
-        case .weight, .bodyFat: true
+        case .weight, .bodyFat, .bmi: true
         default: false
         }
     }
@@ -148,22 +151,22 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
     /// 按 Notion 数据库与属性命名的每日字段前缀。
     var notionDailyFieldName: String? {
         switch self {
-        case .steps: "Steps"
-        case .distance: "Distance"
-        case .activeEnergy: "Active Energy"
-        case .exerciseTime: "Exercise Time"
+        case .steps: "步数"
+        case .distance: "距离"
+        case .activeEnergy: "活动能量"
+        case .exerciseTime: "锻炼时长"
         case .heartRateVariability: "HRV"
-        case .restingHeartRate: "Resting Heart Rate"
-        case .bloodOxygen: "Blood Oxygen"
-        case .respiratoryRate: "Respiratory Rate"
-        case .basalEnergy: "Basal Energy"
-        case .totalEnergyBurned: "Total Energy Burned"
-        case .water: "Water"
-        case .dietaryEnergy: "Dietary Energy"
-        case .protein: "Protein"
-        case .carbohydrates: "Carbohydrates"
-        case .fat: "Fat"
-        case .sleep, .workouts, .weight, .bodyFat: nil
+        case .restingHeartRate: "静息心率"
+        case .bloodOxygen: "血氧"
+        case .respiratoryRate: "呼吸频率"
+        case .basalEnergy: "静息能量"
+        case .totalEnergyBurned: "总消耗"
+        case .water: "饮水"
+        case .dietaryEnergy: "膳食能量"
+        case .protein: "蛋白质"
+        case .carbohydrates: "碳水"
+        case .fat: "脂肪"
+        case .sleep, .workouts, .weight, .bodyFat, .bmi: nil
         }
     }
 
@@ -179,6 +182,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable, Sendable {
         case .workouts: "workout:"
         case .weight: "weight:"
         case .bodyFat: "bodyFat:"
+        case .bmi: "bmi:"
         }
     }
 

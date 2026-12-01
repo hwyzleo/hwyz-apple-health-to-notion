@@ -46,21 +46,21 @@ final class MappingTests: XCTestCase {
             )
         )
         let workoutProperties = NotionRecordMapper.properties(for: workout)
-        XCTAssertEqual(workoutProperties["Duration"]?["number"], .number(30.12))
-        XCTAssertEqual(workoutProperties["Active Energy"]?["number"], .number(250.99))
-        XCTAssertEqual(workoutProperties["Distance"]?["number"], .number(5.12))
+        XCTAssertEqual(workoutProperties["时长"]?["number"], .number(30.12))
+        XCTAssertEqual(workoutProperties["活动能量"]?["number"], .number(250.99))
+        XCTAssertEqual(workoutProperties["距离"]?["number"], .number(5.12))
 
         let weight = TestFixtures.bodyMeasurement(kind: .weight, value: 72.34567)
         let weightProperties = NotionRecordMapper.properties(for: weight)
-        XCTAssertEqual(weightProperties["Value"]?["number"], .number(72.35))
-        XCTAssertEqual(weightProperties["Measurement Type"]?["select"]?["name"]?.stringValue, "Weight")
-        XCTAssertEqual(weightProperties["Unit"]?["select"]?["name"]?.stringValue, "kg")
+        XCTAssertEqual(weightProperties["数值"]?["number"], .number(72.35))
+        XCTAssertEqual(weightProperties["测量类型"]?["select"]?["name"]?.stringValue, "体重")
+        XCTAssertEqual(weightProperties["单位"]?["select"]?["name"]?.stringValue, "kg")
 
         let bodyFat = TestFixtures.bodyMeasurement(kind: .bodyFat, value: 21.456)
         let bodyFatProperties = NotionRecordMapper.properties(for: bodyFat)
-        XCTAssertEqual(bodyFatProperties["Value"]?["number"], .number(21.46))
-        XCTAssertEqual(bodyFatProperties["Measurement Type"]?["select"]?["name"]?.stringValue, "Body Fat")
-        XCTAssertEqual(bodyFatProperties["Unit"]?["select"]?["name"]?.stringValue, "%")
+        XCTAssertEqual(bodyFatProperties["数值"]?["number"], .number(21.46))
+        XCTAssertEqual(bodyFatProperties["测量类型"]?["select"]?["name"]?.stringValue, "体脂率")
+        XCTAssertEqual(bodyFatProperties["单位"]?["select"]?["name"]?.stringValue, "%")
         XCTAssertEqual(bodyFat.databaseKind, .weight, "体脂率复用身体测量数据库")
     }
 
@@ -75,10 +75,10 @@ final class MappingTests: XCTestCase {
 
     func testDailyRecordMapsAllSelectedMetrics() {
         let properties = NotionRecordMapper.properties(for: TestFixtures.daily())
-        XCTAssertEqual(properties["Sync Key"]?["rich_text"]?.arrayValue?.first?["text"]?["content"]?.stringValue, "daily:v1:2026-01-01")
-        XCTAssertEqual(properties["Steps"]?["number"], .number(8_000))
-        XCTAssertEqual(properties["Distance"]?["number"], .number(6.2))
-        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Active")
+        XCTAssertEqual(properties["同步键"]?["rich_text"]?.arrayValue?.first?["text"]?["content"]?.stringValue, "daily:v1:2026-01-01")
+        XCTAssertEqual(properties["步数"]?["number"], .number(8_000))
+        XCTAssertEqual(properties["距离"]?["number"], .number(6.2))
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Active")
     }
 
     func testUnselectedDailyMetricsAreOmittedNotCleared() {
@@ -88,11 +88,11 @@ final class MappingTests: XCTestCase {
             payload: .daily(day: "2026-01-01", values: [DailyMetricValue(type: .steps, value: 8_000)])
         )
         let properties = NotionRecordMapper.properties(for: record)
-        XCTAssertNotNil(properties["Steps"])
-        XCTAssertNil(properties["Distance"], "未选择的指标不应写入 null 覆盖历史值")
-        XCTAssertNil(properties["Active Energy"])
-        XCTAssertNil(properties["Exercise Time"])
-        XCTAssertNil(properties["Resting Heart Rate"])
+        XCTAssertNotNil(properties["步数"])
+        XCTAssertNil(properties["距离"], "未选择的指标不应写入 null 覆盖历史值")
+        XCTAssertNil(properties["活动能量"])
+        XCTAssertNil(properties["锻炼时长"])
+        XCTAssertNil(properties["静息心率"])
     }
 
     func testSelectedDailyMetricWithoutDataWritesNull() {
@@ -102,15 +102,15 @@ final class MappingTests: XCTestCase {
             payload: .daily(day: "2026-01-01", values: [DailyMetricValue(type: .steps, value: nil)])
         )
         let properties = NotionRecordMapper.properties(for: record)
-        XCTAssertEqual(properties["Steps"]?["number"], .null)
-        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Deleted")
+        XCTAssertEqual(properties["步数"]?["number"], .null)
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Deleted")
     }
 
     func testDailyRecordWithoutSamplesIsDeleted() {
         let record = TestFixtures.daily(steps: nil, distance: nil, energy: nil, exercise: nil)
         let properties = NotionRecordMapper.properties(for: record)
-        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Deleted")
-        XCTAssertEqual(properties["Steps"]?["number"], .null)
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Deleted")
+        XCTAssertEqual(properties["步数"]?["number"], .null)
     }
 
     func testHashIsStableAndChangesWithContent() {
@@ -132,15 +132,15 @@ final class MappingTests: XCTestCase {
     func testSchemasContainRequiredProperties() {
         let expected: [NotionDatabaseKind: Set<String>] = [
             .daily: [
-                "Name", "Sync Key", "Source", "Sync Status", "Date", "Steps", "Distance",
-                "Active Energy", "Exercise Time", "Resting Heart Rate", "HRV", "Blood Oxygen",
-                "Blood Oxygen Min", "Blood Oxygen Max", "Respiratory Rate",
-                "Basal Energy", "Total Energy Burned"
+                "名称", "同步键", "来源", "同步状态", "日期", "步数", "距离",
+                "活动能量", "锻炼时长", "静息心率", "HRV", "血氧",
+                "血氧最低", "血氧最高", "呼吸频率",
+                "静息能量", "总消耗"
             ],
-            .sleep: ["Date", "Bedtime", "Wake Time", "Sleep Duration", "Deep Sleep", "Core Sleep", "REM Sleep", "Awake", "In Bed"],
-            .workout: ["Workout Type", "Duration", "Distance"],
-            .weight: ["Measurement Type", "Value", "Unit", "Recorded At"],
-            .nutrition: ["Name", "Sync Key", "Source", "Sync Status", "Date", "Water", "Dietary Energy", "Protein", "Carbohydrates", "Fat"]
+            .sleep: ["名称", "同步键", "来源", "同步状态", "日期", "入睡时间", "醒来时间", "睡眠时长", "深睡", "核心睡眠", "REM", "清醒", "卧床"],
+            .workout: ["名称", "同步键", "来源", "同步状态", "UUID", "训练类型", "开始时间", "结束时间", "时长", "活动能量", "距离"],
+            .weight: ["名称", "同步键", "来源", "同步状态", "UUID", "测量类型", "数值", "单位", "测量时间"],
+            .nutrition: ["名称", "同步键", "来源", "同步状态", "日期", "饮水", "膳食能量", "蛋白质", "碳水", "脂肪"]
         ]
         for (kind, keys) in expected {
             let actual = Set(NotionDatabaseSchema.properties(for: kind).keys)
@@ -165,19 +165,23 @@ final class MappingTests: XCTestCase {
             )
         )
         let properties = NotionRecordMapper.properties(for: record)
-        XCTAssertEqual(properties["Resting Heart Rate"]?["number"], .number(52.4))
+        XCTAssertEqual(properties["静息心率"]?["number"], .number(52.4))
         XCTAssertEqual(properties["HRV"]?["number"], .number(43.2))
-        XCTAssertEqual(properties["Blood Oxygen"]?["number"], .number(98))
-        XCTAssertEqual(properties["Blood Oxygen Min"]?["number"], .number(94))
-        XCTAssertEqual(properties["Blood Oxygen Max"]?["number"], .number(100))
-        XCTAssertEqual(properties["Respiratory Rate"]?["number"], .number(14.6))
-        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Active")
-        XCTAssertNil(properties["Steps"], "未选择的旧指标不得被清空")
+        XCTAssertEqual(properties["血氧"]?["number"], .number(98))
+        XCTAssertEqual(properties["血氧最低"]?["number"], .number(94))
+        XCTAssertEqual(properties["血氧最高"]?["number"], .number(100))
+        XCTAssertEqual(properties["呼吸频率"]?["number"], .number(14.6))
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Active")
+        XCTAssertNil(properties["步数"], "未选择的旧指标不得被清空")
     }
 
     func testNewTypesAreNotInDefaultSelection() {
         XCTAssertEqual(AppConfiguration.initial.selectedTypes, HealthDataType.defaultSelection)
-        for type in [HealthDataType.bodyFat, .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate] {
+        let newTypes: [HealthDataType] = [
+            .bodyFat, .bmi, .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
+            .basalEnergy, .totalEnergyBurned, .water, .dietaryEnergy, .protein, .carbohydrates, .fat
+        ]
+        for type in newTypes {
             XCTAssertFalse(HealthDataType.defaultSelection.contains(type), "\(type.displayName) 不应自动为已有用户开启")
         }
         XCTAssertEqual(HealthDataType.defaultSelection.count, 7)
@@ -247,20 +251,20 @@ final class MappingTests: XCTestCase {
         let properties = NotionRecordMapper.properties(for: record)
         XCTAssertEqual(record.databaseKind, .nutrition)
         XCTAssertEqual(record.syncKey, "nutrition:v1:2026-01-01")
-        XCTAssertEqual(properties["Water"]?["number"], .number(1.65))
-        XCTAssertEqual(properties["Dietary Energy"]?["number"], .number(1_850))
-        XCTAssertEqual(properties["Protein"]?["number"], .number(96.4))
-        XCTAssertEqual(properties["Carbohydrates"]?["number"], .number(210.2))
-        XCTAssertEqual(properties["Fat"]?["number"], .number(58.7))
-        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Active")
-        XCTAssertNil(properties["Steps"], "营养记录不得混入每日活动字段")
+        XCTAssertEqual(properties["饮水"]?["number"], .number(1.65))
+        XCTAssertEqual(properties["膳食能量"]?["number"], .number(1_850))
+        XCTAssertEqual(properties["蛋白质"]?["number"], .number(96.4))
+        XCTAssertEqual(properties["碳水"]?["number"], .number(210.2))
+        XCTAssertEqual(properties["脂肪"]?["number"], .number(58.7))
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Active")
+        XCTAssertNil(properties["步数"], "营养记录不得混入每日活动字段")
     }
 
     func testNutritionRecordWithoutSamplesIsDeleted() {
         let record = TestFixtures.nutrition(water: nil, energy: nil, protein: nil, carbohydrates: nil, fat: nil)
         let properties = NotionRecordMapper.properties(for: record)
-        XCTAssertEqual(properties["Sync Status"]?["select"]?["name"]?.stringValue, "Deleted")
-        XCTAssertEqual(properties["Water"]?["number"], .null)
+        XCTAssertEqual(properties["同步状态"]?["select"]?["name"]?.stringValue, "Deleted")
+        XCTAssertEqual(properties["饮水"]?["number"], .null)
     }
 
     func testTotalEnergyReadsActiveAndBasalSamples() throws {
@@ -285,6 +289,29 @@ final class MappingTests: XCTestCase {
             XCTAssertTrue(type.isDaily)
             XCTAssertEqual(type.dailyDatabaseKind, .daily)
         }
+    }
+
+    func testLegacyEnglishColumnsAreRenamedToChinese() {
+        for kind in [NotionDatabaseKind.daily, .sleep, .workout, .weight, .nutrition] {
+            let renames = NotionDatabaseSchema.legacyPropertyNames(for: kind)
+            let targets = Set(renames.map(\.to))
+            let required = Set(NotionDatabaseSchema.properties(for: kind).keys)
+            XCTAssertTrue(targets.isSubset(of: required), "\(kind) 重命名目标必须都是当前字段：\(targets.subtracting(required))")
+            XCTAssertEqual(Set(renames.map(\.from)).count, renames.count, "同一旧列名不得重复映射")
+            XCTAssertTrue(renames.contains { $0.from == "Sync Key" && $0.to == "同步键" })
+            XCTAssertTrue(renames.contains { $0.from == "Sync Status" && $0.to == "同步状态" })
+        }
+        XCTAssertTrue(NotionDatabaseSchema.legacyPropertyNames(for: .weight).contains { $0.from == "Measurement Type" && $0.to == "测量类型" })
+    }
+
+    func testBMIRecordUsesBodyMeasurementsDatabase() {
+        let record = TestFixtures.bodyMeasurement(kind: .bmi, value: 21.37)
+        let properties = NotionRecordMapper.properties(for: record)
+        XCTAssertEqual(record.databaseKind, .weight)
+        XCTAssertTrue(record.syncKey.hasPrefix("bmi:v1:"))
+        XCTAssertEqual(properties["数值"]?["number"], .number(21.37))
+        XCTAssertEqual(properties["测量类型"]?["select"]?["name"]?.stringValue, "BMI")
+        XCTAssertEqual(properties["单位"]?["select"]?["name"]?.stringValue, "kg/m²")
     }
 
     func testDatabaseIDsDecodeWithoutNutritionField() throws {

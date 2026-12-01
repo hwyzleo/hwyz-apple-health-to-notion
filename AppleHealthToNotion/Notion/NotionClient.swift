@@ -184,7 +184,7 @@ final class NotionClient: NotionGateway {
 
     func pages(databaseID: String, syncKey: String) async throws -> [NotionPage] {
         let body = JSONValue.object([
-            "filter": .object(["property": .string("Sync Key"), "rich_text": .object(["equals": .string(syncKey)])]),
+            "filter": .object(["property": .string(NotionPropertyName.syncKey), "rich_text": .object(["equals": .string(syncKey)])]),
             "page_size": .number(2)
         ])
         let id = normalized(databaseID)
@@ -261,23 +261,54 @@ final class NotionClient: NotionGateway {
         let required = NotionDatabaseSchema.properties(for: kind)
 
         if let dataSourceID = (try? await discoverDataSourceID(id)) ?? nil {
-            let response = try await requestDataModel(path: "/data_sources/\(dataSourceID)", method: "GET", body: nil, isRead: true)
-            try await repairSchema(
-                current: response["properties"],
-                required: required,
-                kind: kind,
-                path: "/data_sources/\(dataSourceID)"
-            )
+            let path = "/data_sources/\(dataSourceID)"
+            let response = try await requestDataModel(path: path, method: "GET", body: nil, isRead: true)
+            var current = response["properties"]
+            if await renameLegacyProperties(kind: kind, current: current, path: path, isDataSource: true) {
+                let refreshed = try await requestDataModel(path: path, method: "GET", body: nil, isRead: true)
+                current = refreshed["properties"]
+            }
+            try await repairSchema(current: current, required: required, kind: kind, path: path)
             return
         }
 
-        let response = try await request(path: "/databases/\(id)", method: "GET", body: nil, isRead: true)
-        try await repairSchema(
-            current: response["properties"],
-            required: required,
-            kind: kind,
-            path: "/databases/\(id)"
-        )
+        let path = "/databases/\(id)"
+        let response = try await request(path: path, method: "GET", body: nil, isRead: true)
+        var current = response["properties"]
+        if await renameLegacyProperties(kind: kind, current: current, path: path, isDataSource: false) {
+            let refreshed = try await request(path: path, method: "GET", body: nil, isRead: true)
+            current = refreshed["properties"]
+        }
+        try await repairSchema(current: current, required: required, kind: kind, path: path)
+    }
+
+    /// 将旧版英文列名原地改为中文，保留用户已有数据。重命名失败不阻断后续补建字段。
+    private func renameLegacyProperties(
+        kind: NotionDatabaseKind,
+        current: JSONValue?,
+        path: String,
+        isDataSource: Bool
+    ) async -> Bool {
+        let existing = Set(current?.objectKeys ?? [])
+        guard !existing.isEmpty else { return false }
+        var renamed = false
+        for rename in NotionDatabaseSchema.legacyPropertyNames(for: kind) {
+            guard existing.contains(rename.from), !existing.contains(rename.to) else { continue }
+            let body = JSONValue.object([
+                "properties": .object([rename.from: .object(["name": .string(rename.to)])])
+            ])
+            do {
+                if isDataSource {
+                    _ = try await requestDataModel(path: path, method: "PATCH", body: body, isRead: false)
+                } else {
+                    _ = try await request(path: path, method: "PATCH", body: body, isRead: false)
+                }
+                renamed = true
+            } catch {
+                continue
+            }
+        }
+        return renamed
     }
 
     private func repairSchema(
@@ -288,12 +319,12 @@ final class NotionClient: NotionGateway {
     ) async throws {
         let actual = Set(current?.objectKeys ?? [])
         var missing = required.filter { !actual.contains($0.key) }
-        if missing["Name"] != nil {
+        if missing[NotionPropertyName.name] != nil {
             let hasTitle = current?.objectEntries.contains { $0.1["type"]?.stringValue == "title" } ?? false
             if hasTitle {
                 throw NotionError.missingFields(
                     database: NotionDatabaseSchema.title(for: kind),
-                    fields: ["Name（数据库标题字段不是 Name，无法自动写入）"]
+                    fields: ["\(NotionPropertyName.name)（数据库标题字段不是“\(NotionPropertyName.name)”，无法自动写入）"]
                 )
             }
         }

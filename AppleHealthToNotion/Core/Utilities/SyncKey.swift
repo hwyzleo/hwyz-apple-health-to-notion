@@ -7,11 +7,13 @@ enum SyncKey {
     static func workout(uuid: UUID) -> String { "workout:v1:\(uuid.uuidString)" }
     static func weight(uuid: UUID) -> String { "weight:v1:\(uuid.uuidString)" }
     static func bodyFat(uuid: UUID) -> String { "bodyFat:v1:\(uuid.uuidString)" }
+    static func bmi(uuid: UUID) -> String { "bmi:v1:\(uuid.uuidString)" }
 
     static func bodyMeasurement(type: HealthDataType, uuid: UUID) -> String? {
         switch type {
         case .weight: weight(uuid: uuid)
         case .bodyFat: bodyFat(uuid: uuid)
+        case .bmi: bmi(uuid: uuid)
         default: nil
         }
     }
@@ -21,6 +23,7 @@ enum SyncKey {
         case .workouts: workout(uuid: uuid)
         case .weight: weight(uuid: uuid)
         case .bodyFat: bodyFat(uuid: uuid)
+        case .bmi: bmi(uuid: uuid)
         case .steps, .distance, .activeEnergy, .exerciseTime, .sleep,
              .restingHeartRate, .heartRateVariability, .bloodOxygen, .respiratoryRate,
              .water, .dietaryEnergy, .protein, .carbohydrates, .fat,

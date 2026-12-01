@@ -54,7 +54,7 @@ final class NotionClientTests: XCTestCase {
                 return (200, Data(body.utf8))
             }
             if path.contains("/data_sources/ds1") && request.httpMethod == "GET" {
-                return (200, Data(#"{"object":"data_source","id":"ds1","properties":{"Name":{"id":"title","type":"title","title":{}}}}"#.utf8))
+                return (200, Data(#"{"object":"data_source","id":"ds1","properties":{"名称":{"id":"title","type":"title","title":{}}}}"#.utf8))
             }
             if path.contains("/data_sources/ds1") && request.httpMethod == "PATCH" {
                 patchPath = path
@@ -80,9 +80,10 @@ final class NotionClientTests: XCTestCase {
 
         try await client.ensureSchema(databaseID: databaseID, kind: .daily)
         XCTAssertTrue(patchPath.contains("/data_sources/ds1"))
-        XCTAssertNotNil(patchedProperties["Sync Key"])
-        XCTAssertNotNil(patchedProperties["Steps"])
-        XCTAssertNotNil(patchedProperties["Name"])
+        XCTAssertNotNil(patchedProperties["同步键"])
+        XCTAssertNotNil(patchedProperties["步数"])
+        XCTAssertNotNil(patchedProperties["静息心率"], "新增指标字段应自动补建")
+        XCTAssertNotNil(patchedProperties["总消耗"])
     }
 
     func testQueriesDataSourceWhenDatabaseQueryRejectsURL() async throws {

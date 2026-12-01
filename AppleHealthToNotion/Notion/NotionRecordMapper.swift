@@ -3,37 +3,37 @@ import Foundation
 enum NotionRecordMapper {
     static func properties(for record: HealthRecord, now: Date = .now) -> [String: JSONValue] {
         var stable = stableProperties(for: record)
-        stable["Sync Status"] = select(isActive(record) ? "Active" : "Deleted")
+        stable[NotionPropertyName.status] = select(isActive(record) ? "Active" : "Deleted")
         return stable
     }
 
     static func expectedHash(for record: HealthRecord) -> String {
         var stable = stableProperties(for: record)
-        stable["Sync Status"] = select(isActive(record) ? "Active" : "Deleted")
+        stable[NotionPropertyName.status] = select(isActive(record) ? "Active" : "Deleted")
         return ContentHash.make(stable)
     }
 
     static func deletionProperties(syncKey: String, now: Date = .now) -> [String: JSONValue] {
-        ["Sync Status": select("Deleted")]
+        [NotionPropertyName.status: select("Deleted")]
     }
 
     static func deletionHash(syncKey: String) -> String {
         ContentHash.make([
-            "Sync Key": richText(syncKey),
-            "Sync Status": select("Deleted")
+            NotionPropertyName.syncKey: richText(syncKey),
+            NotionPropertyName.status: select("Deleted")
         ])
     }
 
     private static func stableProperties(for record: HealthRecord) -> [String: JSONValue] {
         var properties: [String: JSONValue] = [
-            "Name": title(name(for: record)),
-            "Sync Key": richText(record.syncKey),
-            "Source": richText(record.source)
+            NotionPropertyName.name: title(name(for: record)),
+            NotionPropertyName.syncKey: richText(record.syncKey),
+            NotionPropertyName.source: richText(record.source)
         ]
 
         switch record.payload {
         case .daily(let day, let values), .nutrition(let day, let values):
-            properties["Date"] = date(day)
+            properties[NotionPropertyName.date] = date(day)
             // 未选择的指标不会出现在 values 中，因此不会被写入 null 覆盖历史值。
             for item in values {
                 guard let property = item.notionPropertyName else { continue }
@@ -41,33 +41,33 @@ enum NotionRecordMapper {
             }
         case .sleepSession(let day, let bedtime, let wakeTime, let asleep, let deep, let core, let rem, let awake, let inBed):
             properties.merge([
-                "Date": date(day),
-                "Bedtime": date(bedtime),
-                "Wake Time": date(wakeTime),
-                "Sleep Duration": number(asleep),
-                "Deep Sleep": number(deep),
-                "Core Sleep": number(core),
-                "REM Sleep": number(rem),
-                "Awake": number(awake),
-                "In Bed": number(inBed)
+                NotionPropertyName.date: date(day),
+                "入睡时间": date(bedtime),
+                "醒来时间": date(wakeTime),
+                "睡眠时长": number(asleep),
+                "深睡": number(deep),
+                "核心睡眠": number(core),
+                "REM": number(rem),
+                "清醒": number(awake),
+                "卧床": number(inBed)
             ]) { current, _ in current }
         case .workout(let uuid, let type, let start, let end, let durationMinutes, let activeEnergyKcal, let distanceKM):
             properties.merge([
-                "HealthKit UUID": richText(uuid),
-                "Workout Type": select(type),
-                "Start Time": date(start),
-                "End Time": date(end),
-                "Duration": number(durationMinutes),
-                "Active Energy": number(activeEnergyKcal),
-                "Distance": number(distanceKM)
+                NotionPropertyName.uuid: richText(uuid),
+                "训练类型": select(type),
+                "开始时间": date(start),
+                "结束时间": date(end),
+                "时长": number(durationMinutes),
+                "活动能量": number(activeEnergyKcal),
+                "距离": number(distanceKM)
             ]) { current, _ in current }
         case .bodyMeasurement(let uuid, let kind, let measuredAt, let value):
             properties.merge([
-                "HealthKit UUID": richText(uuid),
-                "Measurement Type": select(kind.notionLabel),
-                "Value": number(value),
-                "Unit": select(kind.unit),
-                "Recorded At": date(measuredAt)
+                NotionPropertyName.uuid: richText(uuid),
+                "测量类型": select(kind.notionLabel),
+                "数值": number(value),
+                "单位": select(kind.unit),
+                "测量时间": date(measuredAt)
             ]) { current, _ in current }
         }
         return properties

@@ -54,7 +54,7 @@ actor FakeNotion: NotionGateway {
     }
 
     func createPage(databaseID: String, properties: [String: JSONValue]) async throws -> NotionPage {
-        let syncKey = Self.plainText(properties["Sync Key"]) ?? ""
+        let syncKey = Self.plainText(properties["同步键"]) ?? ""
         if databaseID == failingDatabase, let databaseError { throw databaseError }
         if let createError, !createErrorAfterPersist { throw createError }
         let id = "page-\(nextID)"
@@ -126,7 +126,7 @@ actor FakeNotion: NotionGateway {
     }
 
     private static func status(_ properties: [String: JSONValue]) -> String {
-        properties["Sync Status"]?["select"]?["name"]?.stringValue ?? "Active"
+        properties["同步状态"]?["select"]?["name"]?.stringValue ?? "Active"
     }
 }
 

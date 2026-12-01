@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档版本 | v0.3 |
+| 文档版本 | v0.4 |
 | 状态 | 待实现 |
-| 对应需求 | `SPEC_REQUIREMENTS.md` v0.3（已确认） |
+| 对应需求 | `SPEC_REQUIREMENTS.md` v0.4（已确认） |
 
 ## 1. 技术选型
 
@@ -50,11 +50,15 @@ Sync
 
 五个数据库 ID 组成 `NotionDatabaseIDs`。`nutrition` 字段为新增，旧配置解码时缺省为空字符串，下次连接时自动补建；其余四个字段必填。所有记录包含需求 SPEC 中的通用字段，另有内部字段：
 
-- `Content Hash` 与 `Synced At` 不再写入 Notion；内容哈希保存在本地同步状态，用于跳过未变化记录。
+- `Content Hash` 与 `Synced At` 不再写入 Notion；内容哈希保存在本地同步状态，用于跳过未变化记录。列名统一为中文：名称、同步键、来源、同步状态、UUID、日期、步数、距离、活动能量、锻炼时长、静息心率、HRV、血氧、血氧最低、血氧最高、呼吸频率、静息能量、总消耗、入睡时间、醒来时间、睡眠时长、深睡、核心睡眠、REM、清醒、卧床、训练类型、开始时间、结束时间、时长、测量类型、数值、单位、测量时间、饮水、膳食能量、蛋白质、碳水、脂肪。
 - 本地 Hash 与待写入 Hash 相同时跳过更新，计数为 `unchanged`。
 - 更新只提交 App 管理的属性，不修改页面正文和用户新增属性。
 - Notion API 不支持隐藏属性；`Sync Key` 与 `Sync Status` 仍保留用于幂等和软删除，其余技术字段已移除或在 schema 修复时删除。
 - 每日记录只写入当前已选指标：未选指标完全不出现在属性中，避免用 `null` 清空历史值；已选但当天无数据的指标写入 `null`。
+
+属性名统一使用简短中文，集中定义在 `NotionPropertyName` 与 `NotionDatabaseSchema`；`NotionRecordMapper`、`NotionClient` 的同步键查询与 schema 声明共用同一组常量。数据库标题仍为英文。
+
+升级迁移：`NotionDatabaseSchema.legacyPropertyNames(for:)` 维护旧英文列名 → 中文列名映射。`ensureSchema` 读取现有字段后先做原地重命名（`PATCH { properties: { 旧名: { name: 新名 } } }`），成功则重新拉取一次 schema，再补建缺失字段；重命名失败不阻断后续步骤。重命名保留已有页面数据，但由于属性键变化，内容哈希会整体变化，升级后首次同步会重写一次已存在的页面。
 
 属性统一映射为内部 `JSONValue`，避免依赖第三方 JSON 库。数值单位在 HealthKit 适配器中统一转换：km、kcal、min、kg、bpm、ms、次/分钟；血氧和体脂率从 0–1 比例转换为 0–100 的百分比数值；步数四舍五入为整数，避免第三方小数样本累加后出现不可读的小数。
 
