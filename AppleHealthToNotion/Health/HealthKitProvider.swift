@@ -59,7 +59,7 @@ final class HealthKitProvider: HealthDataProviding, @unchecked Sendable {
 
     func requestAuthorization(for types: Set<HealthDataType>) async throws {
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthProviderError.unavailable }
-        let readTypes = Set(types.flatMap(HealthMetricCatalog.objectTypes(for:)))
+        let readTypes = HealthMetricCatalog.authorizationTypes(for: types)
         guard !readTypes.isEmpty else { return }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             store.requestAuthorization(toShare: [], read: readTypes) { success, error in

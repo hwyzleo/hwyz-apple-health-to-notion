@@ -1,4 +1,5 @@
 import XCTest
+import HealthKit
 @testable import AppleHealthToNotion
 
 final class MappingTests: XCTestCase {
@@ -328,6 +329,19 @@ final class MappingTests: XCTestCase {
 
         let name = properties["名称"]?["title"]?.arrayValue?.first?["text"]?["content"]?.stringValue
         XCTAssertEqual(name?.contains("121/79 mmHg"), true)
+    }
+
+    func testBloodPressureAuthorizationUsesQuantityTypesOnly() {
+        let authorized = HealthMetricCatalog.authorizationTypes(for: [.bloodPressure])
+        XCTAssertEqual(authorized.count, 2)
+        XCTAssertFalse(authorized.contains { $0 is HKCorrelationType }, "授权集合必须剔除相关性类型，否则崩溃")
+
+        let types = HealthMetricCatalog.objectTypes(for: .bloodPressure)
+        XCTAssertEqual(types.count, 2)
+        XCTAssertTrue(types.allSatisfy { $0 is HKQuantityType }, "只能申请收缩压/舒张压分量类型")
+        XCTAssertFalse(types.contains { $0 is HKCorrelationType }, "申请相关性类型会抛 NSException 崩溃")
+        let identifiers = Set(types.compactMap { ($0 as? HKQuantityType)?.identifier })
+        XCTAssertEqual(identifiers, [HKQuantityTypeIdentifier.bloodPressureSystolic.rawValue, HKQuantityTypeIdentifier.bloodPressureDiastolic.rawValue])
     }
 
     func testBloodPressureDeletionDetection() {

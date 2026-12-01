@@ -134,7 +134,7 @@ bodyFat:v1:{HealthKit UUID}
 ### 6.3.1 血压
 
 - 血压使用 `HKCorrelationQuery` 查询 `HKCorrelationType.bloodPressure`，从每个相关性中取收缩压与舒张压两个 `HKQuantitySample`，单位 mmHg。
-- 授权时同时申请相关性类型和两个分量类型。
+- 授权只申请收缩压/舒张压两个分量类型。HealthKit 禁止申请相关性类型本身的读取权限，会抛不可捕获的 NSException 导致崩溃；`HealthMetricCatalog.authorizationTypes(for:)` 统一剔除相关性类型作为兜底。
 - 相关性查询无锚点版本，因此每次按范围全量重读；Upsert 由内容哈希跳过未变化记录。
 - 删除检测：以本地已成功同步的 `bp:` 同步键与本次结果做差集，仅标记消失的键；本地状态被清除后无法回溯历史删除。
 - 写入独立数据库 `Health Blood Pressure`，列：UUID、收缩压、舒张压、测量时间。

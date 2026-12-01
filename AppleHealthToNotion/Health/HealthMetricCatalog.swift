@@ -203,9 +203,9 @@ enum HealthMetricCatalog {
         case .workouts:
             return [HKWorkoutType.workoutType()]
         case .bloodPressure:
-            // 血压是相关性样本，需同时读取相关性类型和两个分量类型。
+            // HealthKit 禁止申请相关性类型本身的读取权限（会抛 NSException 崩溃），
+            // 只能申请收缩压/舒张压两个分量类型；相关性查询的可见性由分量权限决定。
             return [
-                HKCorrelationType.correlationType(forIdentifier: .bloodPressure),
                 HKQuantityType.quantityType(forIdentifier: .bloodPressureSystolic),
                 HKQuantityType.quantityType(forIdentifier: .bloodPressureDiastolic)
             ].compactMap { $0 }
@@ -216,5 +216,11 @@ enum HealthMetricCatalog {
 
     static func objectType(for type: HealthDataType) -> HKObjectType? {
         objectTypes(for: type).first
+    }
+
+    /// 授权请求可安全提交的类型集合。
+    /// HealthKit 对相关性类型（如血压）会直接抛 NSException，必须剔除。
+    static func authorizationTypes(for types: Set<HealthDataType>) -> Set<HKObjectType> {
+        Set(types.flatMap(objectTypes(for:))).filter { !($0 is HKCorrelationType) }
     }
 }
