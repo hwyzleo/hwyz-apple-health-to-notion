@@ -28,6 +28,7 @@ targets:
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: 本应用只读取健康数据，不会写入。
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_ENTITLEMENTS: AppleHealthToNotion/AppleHealthToNotion.entitlements
     entitlements:

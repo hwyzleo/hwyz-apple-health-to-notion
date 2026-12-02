@@ -43,6 +43,17 @@ xcodebuild -project AppleHealthToNotion.xcodeproj -scheme AppleHealthToNotion \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
+## 应用图标
+
+App 图标由 `docs/assets/app-icon-source.jpeg` 生成，产物在
+`AppleHealthToNotion/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`。
+
+```bash
+python3 tools/make_app_icon.py   # 需要 Pillow + SciPy
+```
+
+iOS 图标必须是不透明的正方形，系统会自己加圆角；源图白色圆角外侧会被脚本用周围背景渐变填充（而不是做成透明，透明区域在真机上会渲染成黑色），因此脚本输出的是满幅不透明的 1024x1024 PNG。
+
 ## 测试
 
 ```bash

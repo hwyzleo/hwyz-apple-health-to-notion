@@ -63,3 +63,7 @@ fastlane/test_output
 
 # XcodeGen generated project
 AppleHealthToNotion.xcodeproj/
+
+# Python tooling
+__pycache__/
+*.pyc
